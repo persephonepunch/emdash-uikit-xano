@@ -1,0 +1,17 @@
+---
+import { PortableText } from "emdash/ui";
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { heading, body, width, align, background, spacing } = value;
+const WIDTHS: Record<string, string> = { Small: "uk-width-xlarge", Medium: "uk-width-2xlarge", Large: "uk-width-3-4@m", Full: "" };
+const alignClass = align === "Center" ? "uk-text-center" : align === "Right" ? "uk-text-right" : "";
+const centered = align === "Center" ? "uk-margin-auto" : align === "Right" ? "uk-margin-auto-left" : "";
+---
+
+<Section background={background} spacing={spacing}>
+	<div class:list={[WIDTHS[width ?? ""] ?? WIDTHS.Medium, centered, alignClass]}>
+		{heading && <h2 class="uk-h1">{heading}</h2>}
+		<div class="uk-margin"><PortableText value={body} /></div>
+	</div>
+</Section>

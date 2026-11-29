@@ -1,0 +1,18 @@
+---
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { text, size, align, background, spacing } = value;
+const SIZES: Record<string, string> = {
+	Hero: "uk-heading-hero",
+	"Extra large": "uk-heading-medium",
+	Large: "uk-h1",
+	Medium: "uk-h2",
+	Small: "uk-h3",
+};
+const alignClass = align === "Center" ? "uk-text-center" : align === "Right" ? "uk-text-right" : "";
+---
+
+<Section background={background} spacing={spacing ?? "Small"} container="large">
+	<h2 class:list={[SIZES[size ?? ""] ?? "uk-h1", "uk-margin-remove", alignClass]}>{text}</h2>
+</Section>

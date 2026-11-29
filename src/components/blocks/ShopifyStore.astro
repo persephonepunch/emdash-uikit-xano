@@ -1,0 +1,114 @@
+---
+// Loads Shopify's Storefront Web Components and the shared cart and quick-view
+// dialog once per page, however many Shopify blocks the page has. Product
+// data is fetched in the visitor's browser from the store's Storefront API.
+interface Props {
+	domain: string;
+	token?: string | null;
+}
+
+const { domain, token } = Astro.props;
+const seen = ((globalThis as any).__crmShopifyPages ??= new WeakSet<Request>()) as WeakSet<Request>;
+const first = !seen.has(Astro.request);
+seen.add(Astro.request);
+const storeDomain = domain.startsWith("http") ? domain : `https://${domain}`;
+---
+
+{first && (
+	<>
+		<script is:inline type="module" src="https://cdn.shopify.com/storefront/web-components.js"></script>
+		<shopify-store store-domain={storeDomain} public-access-token={token || undefined} country="US" language="en"></shopify-store>
+		<shopify-cart id="crm-cart"></shopify-cart>
+		<dialog id="crm-product-modal" class="crm-shop-modal">
+			<shopify-context id="crm-product-modal-context" type="product" wait-for-update>
+				<template>
+					<button class="uk-modal-close-default" type="button" uk-close onclick="this.closest('dialog').close()"></button>
+					<div class="uk-grid-medium uk-child-width-1-2@m" uk-grid>
+						<div>
+							<shopify-media max-images="1" width="500" height="500" query="product.selectedOrFirstAvailableVariant.image"></shopify-media>
+						</div>
+						<div>
+							<h2 class="uk-h3 uk-margin-small"><shopify-data query="product.title"></shopify-data></h2>
+							<p class="uk-text-lead uk-margin-small">
+								<shopify-money query="product.selectedOrFirstAvailableVariant.price"></shopify-money>
+								<shopify-money class="crm-shop-compare" query="product.selectedOrFirstAvailableVariant.compareAtPrice"></shopify-money>
+							</p>
+							<shopify-variant-selector></shopify-variant-selector>
+							<div class="uk-margin uk-flex uk-flex-wrap" style="gap: 10px;">
+								<button class="uk-button uk-button-primary" onclick="document.getElementById('crm-cart').addLine(event).showModal(); document.getElementById('crm-product-modal').close();" shopify-attr--disabled="!product.selectedOrFirstAvailableVariant.availableForSale">Add to cart</button>
+								<button class="uk-button uk-button-default" onclick="document.querySelector('shopify-store').buyNow(event)" shopify-attr--disabled="!product.selectedOrFirstAvailableVariant.availableForSale">Buy now</button>
+							</div>
+							<div class="uk-text-small"><shopify-data query="product.descriptionHtml"></shopify-data></div>
+						</div>
+					</div>
+				</template>
+			</shopify-context>
+		</dialog>
+	</>
+)}
+
+<style is:global>
+	shopify-list-context,
+	shopify-context {
+		display: contents;
+	}
+	shopify-media img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	.crm-shop-grid {
+		display: grid;
+		gap: 30px;
+		grid-template-columns: repeat(var(--crm-shop-columns, 4), minmax(0, 1fr));
+	}
+	@media (max-width: 959px) {
+		.crm-shop-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 479px) {
+		.crm-shop-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.crm-shop-thumbs {
+		display: grid;
+		gap: 10px;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+	.crm-shop-card {
+		cursor: pointer;
+		text-align: left;
+	}
+	.crm-shop-card .crm-shop-quick {
+		opacity: 0;
+		transition: opacity 0.2s;
+	}
+	.crm-shop-card:hover .crm-shop-quick,
+	.crm-shop-card:focus-within .crm-shop-quick {
+		opacity: 1;
+	}
+	.crm-shop-compare {
+		margin-left: 8px;
+		text-decoration: line-through;
+		opacity: 0.6;
+	}
+	.crm-shop-modal {
+		border: 0;
+		padding: 40px;
+		width: min(960px, calc(100vw - 32px));
+		max-height: calc(100vh - 32px);
+		overflow: auto;
+	}
+	.crm-shop-modal::backdrop {
+		background: rgba(0, 0, 0, 0.6);
+	}
+	shopify-cart::part(dialog) {
+		border-radius: 0;
+	}
+	shopify-cart::part(primary-button) {
+		border-radius: 0;
+		text-transform: uppercase;
+	}
+</style>

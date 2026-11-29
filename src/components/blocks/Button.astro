@@ -1,0 +1,10 @@
+---
+interface Props {
+	label?: string | null;
+	link?: string | null;
+	variant?: "default" | "text" | "primary";
+}
+const { label, link, variant = "default" } = Astro.props;
+---
+
+{label && link && <a class={`el-content uk-button uk-button-${variant}`} href={link}>{label}</a>}

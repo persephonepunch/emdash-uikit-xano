@@ -1,0 +1,1324 @@
+{
+	"$schema": "https://emdashcms.com/seed.schema.json",
+	"version": "1",
+	"meta": {
+		"name": "UIkit blocks with Xano",
+		"description": "UIkit BEM blocks themed from Brand Studio, with Xano list and form blocks",
+		"author": "YSL150 LLC"
+	},
+	"settings": {
+		"title": "UIkit Blocks",
+		"tagline": "EmDash · UIkit · Xano",
+		"seo": {
+			"titleSeparator": "—"
+		}
+	},
+	"blockTypes": [
+		{
+			"slug": "ui_hero",
+			"label": "Hero",
+			"category": "Layout",
+			"description": "Full-width banner with a background image, big heading, and a button",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "image",
+							"label": "Background image",
+							"type": "image"
+						},
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "subheading",
+							"label": "Subheading",
+							"type": "string"
+						},
+						{
+							"slug": "text",
+							"label": "Text",
+							"type": "text"
+						},
+						{
+							"slug": "button_label",
+							"label": "Button label",
+							"type": "string"
+						},
+						{
+							"slug": "button_link",
+							"label": "Button link (URL, /page/ or mailto:)",
+							"type": "string"
+						},
+						{
+							"slug": "height",
+							"label": "Height",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Full screen",
+									"Large",
+									"Medium"
+								]
+							}
+						},
+						{
+							"slug": "align",
+							"label": "Alignment",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Left",
+									"Center",
+									"Right"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_heading",
+			"label": "Heading",
+			"category": "Text",
+			"description": "A section title, from hero size down to small",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "text",
+							"label": "Heading",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "size",
+							"label": "Size",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Hero",
+									"Extra large",
+									"Large",
+									"Medium",
+									"Small"
+								]
+							}
+						},
+						{
+							"slug": "align",
+							"label": "Alignment",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Left",
+									"Center",
+									"Right"
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_text",
+			"label": "Text",
+			"category": "Text",
+			"description": "Rich text: paragraphs, headings, lists, and links",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "body",
+							"label": "Text",
+							"type": "portableText",
+							"required": true
+						},
+						{
+							"slug": "width",
+							"label": "Width",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Small",
+									"Medium",
+									"Large",
+									"Full"
+								]
+							}
+						},
+						{
+							"slug": "align",
+							"label": "Alignment",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Left",
+									"Center",
+									"Right"
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_image_text",
+			"label": "Image and text",
+			"category": "Layout",
+			"description": "A photo beside a heading, text, and an optional button",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "image",
+							"label": "Image",
+							"type": "image",
+							"required": true
+						},
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "eyebrow",
+							"label": "Small heading above the text",
+							"type": "string"
+						},
+						{
+							"slug": "body",
+							"label": "Text",
+							"type": "portableText"
+						},
+						{
+							"slug": "button_label",
+							"label": "Button label",
+							"type": "string"
+						},
+						{
+							"slug": "button_link",
+							"label": "Button link (URL, /page/ or mailto:)",
+							"type": "string"
+						},
+						{
+							"slug": "image_side",
+							"label": "Image side",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Left",
+									"Right"
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_cards",
+			"label": "Cards",
+			"category": "Layout",
+			"description": "Image cards with a title and text over a dark overlay",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "columns",
+							"label": "Columns",
+							"type": "select",
+							"validation": {
+								"options": [
+									"2",
+									"3",
+									"4"
+								]
+							}
+						},
+						{
+							"slug": "cards",
+							"label": "Cards",
+							"type": "repeater",
+							"required": true,
+							"validation": {
+								"subFields": [
+									{
+										"slug": "image",
+										"label": "Image",
+										"type": "image"
+									},
+									{
+										"slug": "title",
+										"label": "Title",
+										"type": "string",
+										"required": true
+									},
+									{
+										"slug": "text",
+										"label": "Text",
+										"type": "text"
+									},
+									{
+										"slug": "link",
+										"label": "Link",
+										"type": "string"
+									}
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_banner",
+			"label": "Banner with button",
+			"category": "Layout",
+			"description": "A heading and short text with a button on the right",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "body",
+							"label": "Text",
+							"type": "portableText"
+						},
+						{
+							"slug": "button_label",
+							"label": "Button label",
+							"type": "string"
+						},
+						{
+							"slug": "button_link",
+							"label": "Button link (URL, /page/ or mailto:)",
+							"type": "string"
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_tiles",
+			"label": "Call to action tiles",
+			"category": "Layout",
+			"description": "Side-by-side colored tiles, each with a heading and a link",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "tiles",
+							"label": "Tiles",
+							"type": "repeater",
+							"required": true,
+							"validation": {
+								"subFields": [
+									{
+										"slug": "title",
+										"label": "Title",
+										"type": "string",
+										"required": true
+									},
+									{
+										"slug": "button_label",
+										"label": "Link label",
+										"type": "string"
+									},
+									{
+										"slug": "button_link",
+										"label": "Link",
+										"type": "string"
+									},
+									{
+										"slug": "color",
+										"label": "Color",
+										"type": "select",
+										"options": [
+											"Light",
+											"Primary",
+											"Dark"
+										]
+									}
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_slider",
+			"label": "Logo slider",
+			"category": "Media",
+			"description": "A sliding row of logos or awards with titles",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "items",
+							"label": "Items",
+							"type": "repeater",
+							"required": true,
+							"validation": {
+								"subFields": [
+									{
+										"slug": "image",
+										"label": "Image",
+										"type": "image"
+									},
+									{
+										"slug": "title",
+										"label": "Title",
+										"type": "string"
+									},
+									{
+										"slug": "subtitle",
+										"label": "Subtitle",
+										"type": "string"
+									},
+									{
+										"slug": "link",
+										"label": "Link",
+										"type": "string"
+									}
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_image",
+			"label": "Image",
+			"category": "Media",
+			"description": "A single image with an optional caption",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "image",
+							"label": "Image",
+							"type": "image",
+							"required": true
+						},
+						{
+							"slug": "caption",
+							"label": "Caption",
+							"type": "string"
+						},
+						{
+							"slug": "width",
+							"label": "Width",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Small",
+									"Medium",
+									"Large",
+									"Full"
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_video",
+			"label": "Video",
+			"category": "Media",
+			"description": "A YouTube or Vimeo video",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "url",
+							"label": "Video URL",
+							"type": "url",
+							"required": true
+						},
+						{
+							"slug": "caption",
+							"label": "Caption",
+							"type": "string"
+						},
+						{
+							"slug": "width",
+							"label": "Width",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Small",
+									"Medium",
+									"Large",
+									"Full"
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_divider",
+			"label": "Divider",
+			"category": "Layout",
+			"description": "A thin line between sections",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_shop_products",
+			"label": "Shopify product cards",
+			"category": "Shopify",
+			"description": "Product cards from a Shopify collection, with quick add and a quick-view dialog",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "store_domain",
+							"label": "Store domain (your-store.myshopify.com)",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "public_token",
+							"label": "Storefront public access token (optional)",
+							"type": "string"
+						},
+						{
+							"slug": "collection",
+							"label": "Collection handle",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "count",
+							"label": "Number of products",
+							"type": "select",
+							"validation": {
+								"options": [
+									"4",
+									"8",
+									"12",
+									"16"
+								]
+							}
+						},
+						{
+							"slug": "columns",
+							"label": "Columns",
+							"type": "select",
+							"validation": {
+								"options": [
+									"2",
+									"3",
+									"4"
+								]
+							}
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_shop_product",
+			"label": "Shopify product",
+			"category": "Shopify",
+			"description": "One Shopify product with images, variants, add to cart, and buy now",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "store_domain",
+							"label": "Store domain (your-store.myshopify.com)",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "public_token",
+							"label": "Storefront public access token (optional)",
+							"type": "string"
+						},
+						{
+							"slug": "product",
+							"label": "Product handle",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_xano_list",
+			"label": "Xano list",
+			"category": "Xano",
+			"description": "Records from a Xano GET endpoint, shown as cards",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "endpoint",
+							"label": "Endpoint (group/path, e.g. abc123/news)",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "title_field",
+							"label": "Title field (default: title)",
+							"type": "string"
+						},
+						{
+							"slug": "text_field",
+							"label": "Text field",
+							"type": "string"
+						},
+						{
+							"slug": "image_field",
+							"label": "Image field (a URL or a Xano image)",
+							"type": "string"
+						},
+						{
+							"slug": "link_field",
+							"label": "Link field",
+							"type": "string"
+						},
+						{
+							"slug": "columns",
+							"label": "Columns",
+							"type": "select",
+							"validation": {
+								"options": [
+									"1",
+									"2",
+									"3",
+									"4"
+								]
+							}
+						},
+						{
+							"slug": "limit",
+							"label": "Most items to show",
+							"type": "integer"
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_xano_form",
+			"label": "Xano form",
+			"category": "Xano",
+			"description": "A form that sends its fields to a Xano POST endpoint",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "endpoint",
+							"label": "Endpoint (group/path, e.g. abc123/contact)",
+							"type": "string",
+							"required": true
+						},
+						{
+							"slug": "heading",
+							"label": "Heading",
+							"type": "string"
+						},
+						{
+							"slug": "intro",
+							"label": "Intro text",
+							"type": "text"
+						},
+						{
+							"slug": "fields",
+							"label": "Fields",
+							"type": "repeater",
+							"required": true,
+							"validation": {
+								"subFields": [
+									{
+										"slug": "name",
+										"label": "Xano input name",
+										"type": "string",
+										"required": true
+									},
+									{
+										"slug": "label",
+										"label": "Label",
+										"type": "string"
+									},
+									{
+										"slug": "type",
+										"label": "Type",
+										"type": "select",
+										"options": [
+											"Text",
+											"Email",
+											"Phone",
+											"Long text",
+											"Checkbox",
+											"Hidden"
+										]
+									},
+									{
+										"slug": "required",
+										"label": "Required",
+										"type": "boolean"
+									},
+									{
+										"slug": "value",
+										"label": "Default (or hidden) value",
+										"type": "string"
+									}
+								]
+							}
+						},
+						{
+							"slug": "submit_label",
+							"label": "Button label",
+							"type": "string"
+						},
+						{
+							"slug": "success_message",
+							"label": "Message after sending",
+							"type": "string"
+						},
+						{
+							"slug": "background",
+							"label": "Background",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Default",
+									"Muted",
+									"Dark",
+									"Primary"
+								]
+							}
+						},
+						{
+							"slug": "spacing",
+							"label": "Spacing",
+							"type": "select",
+							"validation": {
+								"options": [
+									"Normal",
+									"Small",
+									"Large",
+									"None"
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"slug": "ui_html",
+			"label": "Custom HTML",
+			"category": "Advanced",
+			"description": "Your own HTML, using UIkit classes",
+			"currentVersion": 1,
+			"versions": [
+				{
+					"version": 1,
+					"fields": [
+						{
+							"slug": "html",
+							"label": "HTML",
+							"type": "text",
+							"required": true
+						}
+					]
+				}
+			]
+		}
+	],
+	"collections": [
+		{
+			"slug": "pages",
+			"label": "Pages",
+			"labelSingular": "Page",
+			"urlPattern": "/{slug}",
+			"supports": [
+				"drafts",
+				"revisions",
+				"preview"
+			],
+			"fields": [
+				{
+					"slug": "title",
+					"label": "Title",
+					"type": "string",
+					"required": true
+				},
+				{
+					"slug": "content",
+					"label": "Sections",
+					"type": "blocks",
+					"validation": {
+						"allowedTypes": [
+							"ui_hero",
+							"ui_heading",
+							"ui_text",
+							"ui_image_text",
+							"ui_cards",
+							"ui_banner",
+							"ui_tiles",
+							"ui_slider",
+							"ui_image",
+							"ui_video",
+							"ui_divider",
+							"ui_shop_products",
+							"ui_shop_product",
+							"ui_xano_list",
+							"ui_xano_form",
+							"ui_html"
+						]
+					}
+				}
+			]
+		}
+	],
+	"menus": [
+		{
+			"name": "primary",
+			"label": "Primary Navigation",
+			"items": [
+				{
+					"type": "custom",
+					"label": "Home",
+					"url": "/"
+				},
+				{
+					"type": "custom",
+					"label": "Design",
+					"url": "/design/"
+				}
+			]
+		}
+	],
+	"content": {
+		"pages": [
+			{
+				"id": "home",
+				"slug": "home",
+				"status": "published",
+				"data": {
+					"title": "Home",
+					"content": [
+						{
+							"_type": "ui_hero",
+							"_version": 1,
+							"_key": "ui_hero-1",
+							"heading": "UIkit blocks on EmDash",
+							"subheading": "Look from tokens, data from Xano",
+							"text": "Every block is plain UIkit markup. The brand comes from CRM Sync's Brand Studio at request time, so a theme change needs no build.",
+							"button_label": "See the components",
+							"button_link": "/design/",
+							"height": "Medium",
+							"align": "Center"
+						},
+						{
+							"_type": "ui_text",
+							"_version": 1,
+							"_key": "ui_text-6",
+							"heading": "How this site is put together",
+							"width": "Medium",
+							"align": "Left",
+							"background": "Default",
+							"spacing": "Normal",
+							"body": [
+								{
+									"_type": "block",
+									"_key": "b-2",
+									"style": "normal",
+									"markDefs": [],
+									"children": [
+										{
+											"_type": "span",
+											"_key": "s-3",
+											"text": "Pages are made of blocks you add, reorder and edit in the admin. Each block renders UIkit classes (uk-section, uk-grid, uk-card) inside a .crm-brand wrapper.",
+											"marks": []
+										}
+									]
+								},
+								{
+									"_type": "block",
+									"_key": "b-4",
+									"style": "normal",
+									"markDefs": [],
+									"children": [
+										{
+											"_type": "span",
+											"_key": "s-5",
+											"text": "Set BRAND_SLUG to style the blocks from a Brand Studio brand. Set XANO_BASE_URL or XANO_PROXY_URL to turn on the Xano list and form blocks. Leave them empty and those parts simply don't render.",
+											"marks": []
+										}
+									]
+								}
+							]
+						},
+						{
+							"_type": "ui_tiles",
+							"_version": 1,
+							"_key": "ui_tiles-7",
+							"heading": "Start here",
+							"background": "Muted",
+							"spacing": "Normal",
+							"tiles": [
+								{
+									"title": "Brand configurator",
+									"button_label": "Open",
+									"button_link": "/design/",
+									"color": "Primary"
+								},
+								{
+									"title": "Edit pages",
+									"button_label": "Admin",
+									"button_link": "/_emdash/admin",
+									"color": "Dark"
+								},
+								{
+									"title": "Read the runbook",
+									"button_label": "Design System runbook",
+									"button_link": "https://files.ysl150.com/runbooks/design-system/",
+									"color": "Light"
+								}
+							]
+						},
+						{
+							"_type": "ui_banner",
+							"_version": 1,
+							"_key": "ui_banner-10",
+							"heading": "Add a Xano list or form",
+							"background": "Dark",
+							"spacing": "Normal",
+							"body": [
+								{
+									"_type": "block",
+									"_key": "b-8",
+									"style": "normal",
+									"markDefs": [],
+									"children": [
+										{
+											"_type": "span",
+											"_key": "s-9",
+											"text": "In the admin, add a Xano list block with a GET endpoint (group/path), or a Xano form block with a POST endpoint and its fields. Blocks without an endpoint stay hidden.",
+											"marks": []
+										}
+									]
+								}
+							],
+							"button_label": "EmDash admin",
+							"button_link": "/_emdash/admin"
+						}
+					]
+				}
+			}
+		]
+	}
+}

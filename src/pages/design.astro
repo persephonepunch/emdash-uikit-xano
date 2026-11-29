@@ -1,0 +1,263 @@
+---
+// Brand configurator: the UIkit components in this site's brand theme (Brand
+// Studio's theme.css, scoped to .crm-brand by /brand.css), with a Customize
+// button that opens the brand in CRM Sync's Brand Studio. After a save there,
+// the theme is re-read so the components below update at once.
+// Modelled on the UIkit design page at ac-develop.myshopify.com/pages/design.
+import Site from "../layouts/Site.astro";
+import { BRAND_SLUG, BRAND_STUDIO } from "../brand";
+
+const BRAND = BRAND_SLUG;
+const STUDIO = BRAND_STUDIO;
+const tokens = [
+	["Primary", "var(--brand-primary)"],
+	["Secondary", "var(--brand-secondary)"],
+	["Accent", "var(--brand-accent)"],
+];
+---
+
+<Site title="Brand configurator">
+	<link rel="stylesheet" href="/brand.css" id="crm-brand-css" />
+	<div class="crm-brand">
+		<div class="uk-section-secondary uk-light uk-section uk-section-small">
+			<div class="uk-container">
+				<div class="uk-flex-middle" uk-grid>
+					<div class="uk-width-expand@m">
+						<h1 class="uk-h2 uk-margin-remove">Brand configurator</h1>
+						<p class="uk-margin-small-top uk-margin-remove-bottom">
+							The brand from Brand Studio, applied to every UIkit component used in the site's blocks.
+						</p>
+					</div>
+					<div class="uk-width-auto@m">
+						<button class="uk-button uk-button-primary" type="button" data-crm-action="open-brand-studio" data-brand={BRAND}>
+							Customize
+						</button>
+						<a class="uk-button uk-button-default uk-margin-small-left" href={`${STUDIO}/brand/${BRAND}/theme.css`} target="_blank" rel="noopener">
+							theme.css
+						</a>
+					</div>
+				</div>
+				<p class="uk-text-small uk-margin-small-top uk-margin-remove-bottom" id="crm-brand-status" aria-live="polite">
+					Sign in inside Brand Studio with a CRM Sync account that can edit the {BRAND} brand.
+				</p>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Colors</span></h2>
+				<div class="uk-child-width-1-3@s uk-grid-small" uk-grid>
+					{
+						tokens.map(([name, value]) => (
+							<div>
+								<div class="uk-card uk-card-default uk-card-small">
+									<div style={`height: 80px; background: ${value};`} />
+									<div class="uk-card-body">
+										<strong>{name}</strong>
+										<div class="uk-text-meta">
+											<code>{value.replace(/var\((.*)\)/, "$1")}</code>
+										</div>
+									</div>
+								</div>
+							</div>
+						))
+					}
+				</div>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Typography</span></h2>
+				<div class="uk-heading-hero">Hero heading</div>
+				<h1>H1 heading</h1>
+				<h2>H2 heading</h2>
+				<h3>H3 heading</h3>
+				<h4>H4 heading</h4>
+				<h3 class="uk-heading-divider">Heading divider</h3>
+				<h3 class="uk-heading-bullet">Heading bullet</h3>
+				<p class="uk-text-lead">Lead text for introductions.</p>
+				<p>
+					Body text with <a href="#">a link</a>, <strong>bold</strong>, <em>italic</em> and <code>code</code>.
+				</p>
+				<p>
+					<span class="uk-text-primary">Primary text</span> · <span class="uk-text-muted">Muted text</span> ·
+					<span class="uk-text-success">Success</span> · <span class="uk-text-warning">Warning</span> ·
+					<span class="uk-text-danger">Danger</span>
+				</p>
+				<p class="uk-text-meta">Meta text, 26 October 2026</p>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Buttons and labels</span></h2>
+				<p class="uk-flex uk-flex-wrap" style="gap: 10px;">
+					<button class="uk-button uk-button-default" type="button">Default</button>
+					<button class="uk-button uk-button-primary" type="button">Primary</button>
+					<button class="uk-button uk-button-secondary" type="button">Secondary</button>
+					<button class="uk-button uk-button-danger" type="button">Danger</button>
+					<button class="uk-button uk-button-text" type="button">Text</button>
+					<button class="uk-button uk-button-link" type="button">Link</button>
+					<button class="uk-button uk-button-default" type="button" disabled>Disabled</button>
+				</p>
+				<p class="uk-flex uk-flex-wrap uk-flex-middle" style="gap: 10px;">
+					<button class="uk-button uk-button-primary uk-button-small" type="button">Small</button>
+					<button class="uk-button uk-button-primary uk-button-large" type="button">Large</button>
+					<span class="brand-btn">Brand button</span>
+					<a class="brand-link" href="#">Brand link</a>
+				</p>
+				<p class="uk-flex uk-flex-wrap uk-flex-middle" style="gap: 8px;">
+					<span class="uk-label">Label</span>
+					<span class="uk-label uk-label-success">Success</span>
+					<span class="uk-label uk-label-warning">Warning</span>
+					<span class="uk-label uk-label-danger">Danger</span>
+					<span class="uk-badge">8</span>
+				</p>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Alerts</span></h2>
+				<div class="uk-alert-primary" uk-alert><p>Primary alert.</p></div>
+				<div class="uk-alert-success" uk-alert><p>Success alert.</p></div>
+				<div class="uk-alert-warning" uk-alert><p>Warning alert.</p></div>
+				<div class="uk-alert-danger" uk-alert><a class="uk-alert-close" uk-close></a><p>Danger alert you can close.</p></div>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Cards and tiles</span></h2>
+				<div class="uk-child-width-1-3@m uk-grid-match" uk-grid>
+					<div><div class="uk-card uk-card-default uk-card-body"><h3 class="uk-card-title">Default</h3><p>Card text.</p></div></div>
+					<div><div class="uk-card uk-card-primary uk-card-body"><h3 class="uk-card-title">Primary</h3><p>Card text.</p></div></div>
+					<div><div class="uk-card uk-card-secondary uk-card-body"><h3 class="uk-card-title">Secondary</h3><p>Card text.</p></div></div>
+				</div>
+				<div class="uk-child-width-1-3@m uk-grid-small uk-margin" uk-grid>
+					<div><div class="uk-tile uk-tile-muted"><p class="uk-h4">Muted tile</p></div></div>
+					<div><div class="uk-tile uk-tile-primary"><p class="uk-h4">Primary tile</p></div></div>
+					<div><div class="uk-tile uk-tile-secondary uk-light"><p class="uk-h4">Secondary tile</p></div></div>
+				</div>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-muted uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Muted section</span></h2>
+				<p>Background used by the blocks' <em>Muted</em> option.</p>
+				<button class="uk-button uk-button-primary" type="button">Primary</button>
+			</div>
+		</div>
+		<div class="uk-section uk-section-secondary uk-light uk-section-small">
+			<div class="uk-container">
+				<h2>Dark section</h2>
+				<p>Background used by the blocks' <em>Dark</em> option.</p>
+				<button class="uk-button uk-button-default" type="button">Default</button>
+			</div>
+		</div>
+		<div class="uk-section uk-section-primary uk-light uk-section-small">
+			<div class="uk-container">
+				<h2>Primary section</h2>
+				<p>Background used by the blocks' <em>Primary</em> option.</p>
+				<button class="uk-button uk-button-default" type="button">Default</button>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Forms</span></h2>
+				<form class="uk-grid-small" uk-grid onsubmit="return false">
+					<div class="uk-width-1-2@s"><label class="uk-form-label">Input</label><input class="uk-input" type="text" placeholder="Name" /></div>
+					<div class="uk-width-1-2@s">
+						<label class="uk-form-label">Select</label>
+						<select class="uk-select"><option>Option 1</option><option>Option 2</option></select>
+					</div>
+					<div class="uk-width-1-1"><label class="uk-form-label">Textarea</label><textarea class="uk-textarea" rows="3" placeholder="Message"></textarea></div>
+					<div class="uk-width-1-1">
+						<label><input class="uk-checkbox" type="checkbox" checked /> Checkbox</label>
+						<label class="uk-margin-left"><input class="uk-radio" type="radio" name="r" checked /> Radio</label>
+						<label class="uk-margin-left"><input class="uk-radio" type="radio" name="r" /> Radio</label>
+					</div>
+					<div class="uk-width-1-2@s"><input class="uk-range" type="range" value="60" min="0" max="100" aria-label="Range" /></div>
+					<div class="uk-width-1-2@s"><progress class="uk-progress" value="60" max="100"></progress></div>
+				</form>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Navigation</span></h2>
+				<ul class="uk-breadcrumb"><li><a href="#">Home</a></li><li><a href="#">Services</a></li><li><span>Strategy</span></li></ul>
+				<ul class="uk-subnav uk-subnav-pill"><li class="uk-active"><a href="#">Active</a></li><li><a href="#">Item</a></li><li><a href="#">Item</a></li></ul>
+				<ul uk-tab><li class="uk-active"><a href="#">Tab one</a></li><li><a href="#">Tab two</a></li><li><a href="#">Tab three</a></li></ul>
+				<ul class="uk-pagination"><li><a href="#"><span uk-pagination-previous></span></a></li><li class="uk-active"><span>1</span></li><li><a href="#">2</a></li><li><a href="#">3</a></li><li><a href="#"><span uk-pagination-next></span></a></li></ul>
+				<ul class="uk-dotnav"><li class="uk-active"><a href="#">1</a></li><li><a href="#">2</a></li><li><a href="#">3</a></li></ul>
+			</div>
+		</div>
+
+		<div class="uk-section uk-section-small">
+			<div class="uk-container">
+				<h2 class="uk-heading-line"><span>Lists, tables and interactive</span></h2>
+				<div class="uk-child-width-1-2@m" uk-grid>
+					<div>
+						<ul class="uk-list uk-list-bullet"><li>Program management</li><li>Digital development</li><li>Global commerce</li></ul>
+						<table class="uk-table uk-table-divider uk-table-small">
+							<thead><tr><th>Token</th><th>Used by</th></tr></thead>
+							<tbody>
+								<tr><td>Primary</td><td>Buttons, labels, Primary sections</td></tr>
+								<tr><td>Secondary</td><td>Dark sections and tiles</td></tr>
+								<tr><td>Radius</td><td>Brand buttons</td></tr>
+							</tbody>
+						</table>
+					</div>
+					<div>
+						<ul uk-accordion>
+							<li class="uk-open"><a class="uk-accordion-title" href="#">Accordion item</a><div class="uk-accordion-content"><p>Accordion content.</p></div></li>
+							<li><a class="uk-accordion-title" href="#">Another item</a><div class="uk-accordion-content"><p>More content.</p></div></li>
+						</ul>
+						<p class="uk-flex uk-flex-wrap" style="gap: 10px;">
+							<button class="uk-button uk-button-default" type="button" uk-toggle="target: #crm-design-modal">Open modal</button>
+							<button class="uk-button uk-button-default" type="button" uk-tooltip="Tooltip text">Hover for tooltip</button>
+						</p>
+						<div id="crm-design-modal" uk-modal>
+							<div class="uk-modal-dialog uk-modal-body">
+								<h2 class="uk-modal-title">Modal</h2>
+								<p>Modal content in the brand theme.</p>
+								<button class="uk-button uk-button-primary uk-modal-close" type="button">Close</button>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<script is:inline src="https://crm-sync.dev/embed/brand-studio-loader.js" data-brand={BRAND} defer></script>
+	<script is:inline>
+		// After a save in Brand Studio, re-read the theme so the components update now.
+		window.addEventListener("crm-brand:save", function () {
+			var status = document.getElementById("crm-brand-status");
+			var link = document.getElementById("crm-brand-css");
+			if (status) status.textContent = "Saved in Brand Studio. Updating the theme…";
+			fetch("/brand.css?refresh=1&t=" + Date.now(), { cache: "no-store" })
+				.then(function (res) {
+					return res.text();
+				})
+				.then(function () {
+					var next = link.cloneNode();
+					next.href = "/brand.css?t=" + Date.now();
+					next.onload = function () {
+						link.remove();
+						link = next;
+						if (status) status.textContent = "Theme updated. Pages built from blocks use it now.";
+					};
+					link.after(next);
+				})
+				.catch(function () {
+					if (status) status.textContent = "Saved, but the theme could not be reloaded. It updates within 5 minutes.";
+				});
+		});
+	</script>
+</Site>

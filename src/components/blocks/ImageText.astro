@@ -1,0 +1,27 @@
+---
+import { Image, PortableText } from "emdash/ui";
+import Button from "./Button.astro";
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { image, heading, eyebrow, body, button_label, button_link, image_side, background, spacing } = value;
+const tile = background === "Dark" ? "uk-tile-secondary" : background === "Primary" ? "uk-tile-primary" : background === "Muted" ? "uk-tile-muted" : "uk-tile-default";
+---
+
+<Section background={background ?? "Muted"} spacing={spacing ?? "Small"} container="large">
+	<div class="uk-grid-small uk-flex-middle" uk-grid>
+		<div class:list={["uk-width-1-2@m", image_side === "Right" && "uk-flex-last@m"]}>
+			<Image image={image} class="uk-width-1-1" />
+		</div>
+		<div class="uk-width-1-2@m">
+			<div class:list={["uk-tile uk-tile-large", tile]}>
+				<div class="uk-width-large uk-margin-auto uk-text-left@m uk-text-center">
+					{heading && <h2 class="uk-h5 uk-margin-small">{heading}</h2>}
+					{eyebrow && <div class="uk-margin-medium uk-margin-remove-top"><h6>{eyebrow}</h6></div>}
+					{body && <div class="uk-margin-large uk-margin-remove-top"><PortableText value={body} /></div>}
+					<Button label={button_label} link={button_link} />
+				</div>
+			</div>
+		</div>
+	</div>
+</Section>

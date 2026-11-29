@@ -1,0 +1,96 @@
+---
+import type { ContentEntry } from "emdash";
+import type { Page } from "../../emdash-env";
+import Banner from "./blocks/Banner.astro";
+import Cards from "./blocks/Cards.astro";
+import CustomHtml from "./blocks/CustomHtml.astro";
+import Divider from "./blocks/Divider.astro";
+import Figure from "./blocks/Figure.astro";
+import Heading from "./blocks/Heading.astro";
+import Hero from "./blocks/Hero.astro";
+import ImageText from "./blocks/ImageText.astro";
+import ShopifyProduct from "./blocks/ShopifyProduct.astro";
+import ShopifyProducts from "./blocks/ShopifyProducts.astro";
+import Slider from "./blocks/Slider.astro";
+import Text from "./blocks/Text.astro";
+import Tiles from "./blocks/Tiles.astro";
+import Video from "./blocks/Video.astro";
+import XanoForm from "./blocks/XanoForm.astro";
+import XanoList from "./blocks/XanoList.astro";
+
+interface Props {
+	page: ContentEntry<Page>;
+}
+
+interface Section {
+	_type: string;
+	_key: string;
+}
+
+const { page } = Astro.props;
+const sections = (page.data.content ?? []) as Section[];
+
+// Block type -> component. Each block sits in .crm-brand, which /brand.css
+// (src/brand-css.ts) themes from Brand Studio.
+const BLOCKS: Record<string, any> = {
+	ui_hero: Hero,
+	ui_heading: Heading,
+	ui_text: Text,
+	ui_image_text: ImageText,
+	ui_cards: Cards,
+	ui_banner: Banner,
+	ui_tiles: Tiles,
+	ui_slider: Slider,
+	ui_image: Figure,
+	ui_video: Video,
+	ui_divider: Divider,
+	ui_shop_products: ShopifyProducts,
+	ui_shop_product: ShopifyProduct,
+	ui_xano_list: XanoList,
+	ui_xano_form: XanoForm,
+	ui_html: CustomHtml,
+};
+// The fields each block needs before it shows. The editor saves blocks with
+// these still empty (EmDash would refuse the whole page if they were marked
+// required), so a half-filled block renders nothing until they are set.
+const NEEDS: Record<string, string[]> = {
+	ui_hero: ["heading"],
+	ui_heading: ["text"],
+	ui_text: ["body"],
+	ui_image_text: ["image"],
+	ui_cards: ["cards"],
+	ui_banner: ["heading"],
+	ui_tiles: ["tiles"],
+	ui_slider: ["items"],
+	ui_image: ["image"],
+	ui_video: ["url"],
+	ui_shop_products: ["store_domain", "collection"],
+	ui_shop_product: ["store_domain", "product"],
+	ui_xano_list: ["endpoint"],
+	ui_xano_form: ["endpoint", "fields"],
+	ui_html: ["html"],
+};
+const filled = (value: unknown) =>
+	value != null && value !== "" && !(Array.isArray(value) && value.length === 0);
+const ready = (section: Section) =>
+	(NEEDS[section._type] ?? []).every((slug) => filled((section as any)[slug]));
+const hasBlocks = sections.some((section) => BLOCKS[section._type]);
+
+---
+
+{hasBlocks && <link rel="stylesheet" href="/brand.css" />}
+<!-- The page's sections sit in one full-width, gapless uk-grid: each section
+     is a cell, so the layout stays a UIkit structure whatever a block holds. -->
+<div class="crm-page uk-grid uk-grid-collapse uk-child-width-1-1" uk-grid>
+	{
+		sections.map((section) => {
+			const Block = BLOCKS[section._type];
+			if (!Block || !ready(section)) return null;
+			return (
+				<div class="crm-brand">
+					<Block value={section} />
+				</div>
+			);
+		})
+	}
+</div>

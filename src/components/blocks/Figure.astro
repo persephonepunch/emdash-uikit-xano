@@ -1,0 +1,15 @@
+---
+import { Image } from "emdash/ui";
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { image, caption, width, background, spacing } = value;
+const WIDTHS: Record<string, string> = { Small: "450px", Medium: "750px", Large: "1000px", Full: "none" };
+---
+
+<Section background={background} spacing={spacing}>
+	<figure class="uk-margin-remove uk-margin-auto uk-text-center" style={`max-width: ${WIDTHS[width ?? ""] ?? WIDTHS.Full};`}>
+		<Image image={image} class="uk-width-1-1" />
+		{caption && <figcaption class="uk-text-meta uk-margin-small-top">{caption}</figcaption>}
+	</figure>
+</Section>

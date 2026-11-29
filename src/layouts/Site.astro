@@ -1,0 +1,98 @@
+---
+// One plain UIkit layout: navbar from the "primary" menu, a footer, and the
+// EmDash head and body hooks. UIkit CSS and JS are pinned and served with SRI
+// from jsDelivr; replace them with self-hosted copies if your CSP needs that.
+// Brand styles are not here: they come from /brand.css, inside .crm-brand.
+import { getMenuWithCacheHint, getSiteSettingsWithCacheHint } from "emdash";
+import { EmDashBodyEnd, EmDashBodyStart, EmDashHead } from "emdash/ui";
+import { createPublicPageContext } from "emdash/page";
+import { resolveSiteIdentity } from "../utils/site";
+
+interface Props {
+	title?: string;
+	description?: string | null;
+	content?: { collection: string; id: string; slug?: string | null };
+}
+
+const { title, description, content } = Astro.props;
+const [settingsResult, menuResult] = await Promise.all([
+	getSiteSettingsWithCacheHint(),
+	getMenuWithCacheHint("primary"),
+]);
+if (Astro.cache?.enabled) {
+	Astro.cache.set(settingsResult.cacheHint);
+	Astro.cache.set(menuResult.cacheHint);
+}
+const { siteTitle, siteTagline, titleSeparator } = resolveSiteIdentity(settingsResult.data);
+const fullTitle = title && title !== siteTitle ? `${title} ${titleSeparator} ${siteTitle}` : siteTitle;
+const items = menuResult.data?.items ?? [];
+const path = Astro.url.pathname.replace(/\/?$/, "/");
+
+const pageCtx = createPublicPageContext({
+	Astro,
+	kind: content ? "content" : "custom",
+	pageType: "website",
+	title: fullTitle,
+	pageTitle: title ?? siteTitle,
+	description: description || siteTagline || undefined,
+	canonical: `${Astro.url.origin}${Astro.url.pathname}`,
+	content,
+	siteName: siteTitle,
+});
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{fullTitle}</title>
+		<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uikit@3.21.13/dist/css/uikit.min.css" integrity="sha384-ow1ZEEbiXzB1CrpxX4JpYEmpub0CjIX6BOElEspgPpBxju8+dyXuvMUHDeQzS6Yw" crossorigin="anonymous" />
+		<script is:inline src="https://cdn.jsdelivr.net/npm/uikit@3.21.13/dist/js/uikit.min.js" integrity="sha384-SbcMuakueSqQhmIj2HF0INvS7zuyRXnN/PMuI924eIra2a9HNqwJkLKpvVEc8qc1" crossorigin="anonymous" defer></script>
+		<script is:inline src="https://cdn.jsdelivr.net/npm/uikit@3.21.13/dist/js/uikit-icons.min.js" integrity="sha384-GnF8V09xgJs+vZwJ+H3O3JbVcAdqiRlN+zJii5QWElYaLRriKpHghU0Mn/bKrGJ4" crossorigin="anonymous" defer></script>
+		<EmDashHead page={pageCtx} />
+	</head>
+	<body>
+		<EmDashBodyStart page={pageCtx} />
+		<header class="uk-navbar-container" uk-sticky>
+			<div class="uk-container">
+				<nav class="uk-navbar" uk-navbar>
+					<div class="uk-navbar-left">
+						<a class="uk-navbar-item uk-logo" href="/">{siteTitle}</a>
+					</div>
+					{items.length > 0 && (
+						<div class="uk-navbar-right">
+							<ul class="uk-navbar-nav uk-visible@m">
+								{items.map((item) => (
+									<li class:list={[item.url.replace(/\/?$/, "/") === path && "uk-active"]}>
+										<a href={item.url}>{item.label}</a>
+									</li>
+								))}
+							</ul>
+							<a class="uk-navbar-toggle uk-hidden@m" href="#site-menu" uk-toggle uk-navbar-toggle-icon aria-label="Menu"></a>
+						</div>
+					)}
+				</nav>
+			</div>
+		</header>
+		{items.length > 0 && (
+			<div id="site-menu" uk-offcanvas="overlay: true; flip: true">
+				<div class="uk-offcanvas-bar">
+					<button class="uk-offcanvas-close" type="button" uk-close aria-label="Close"></button>
+					<ul class="uk-nav uk-nav-default">
+						{items.map((item) => <li><a href={item.url}>{item.label}</a></li>)}
+					</ul>
+				</div>
+			</div>
+		)}
+		<main>
+			<slot />
+		</main>
+		<footer class="uk-section uk-section-muted uk-section-small">
+			<div class="uk-container uk-text-small uk-text-muted">
+				{siteTitle}{siteTagline && ` · ${siteTagline}`}
+			</div>
+		</footer>
+		<EmDashBodyEnd page={pageCtx} />
+	</body>
+</html>

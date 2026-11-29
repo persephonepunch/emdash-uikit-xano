@@ -1,0 +1,35 @@
+---
+// The UIkit section and container every block sits in.
+interface Props {
+	background?: string | null;
+	spacing?: string | null;
+	container?: "default" | "large" | "small" | "expand" | "none";
+}
+
+const BACKGROUNDS: Record<string, string> = {
+	Default: "uk-section-default",
+	Muted: "uk-section-muted",
+	Dark: "uk-section-secondary",
+	Primary: "uk-section-primary",
+};
+const SPACINGS: Record<string, string> = {
+	Normal: "",
+	Small: "uk-section-small",
+	Large: "uk-section-large",
+	None: "uk-padding-remove-vertical",
+};
+
+const { background, spacing, container = "default" } = Astro.props;
+const dark = background === "Dark" || background === "Primary";
+const sectionClass = [
+	BACKGROUNDS[background ?? ""] ?? BACKGROUNDS.Default,
+	dark && "uk-light",
+	"uk-section",
+	SPACINGS[spacing ?? ""] ?? "",
+];
+const containerClass = container === "default" ? "uk-container" : `uk-container uk-container-${container}`;
+---
+
+<div class:list={sectionClass}>
+	{container === "none" ? <slot /> : <div class={containerClass}><slot /></div>}
+</div>

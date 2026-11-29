@@ -1,0 +1,35 @@
+---
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { url, caption, width, background, spacing } = value;
+const WIDTHS: Record<string, string> = { Small: "450px", Medium: "750px", Large: "1000px", Full: "none" };
+
+// Turns a YouTube or Vimeo page link into its embed URL. The field is plain
+// text (an empty url field would stop the page saving), so anything that is
+// not an http(s) link gets no player.
+function embedUrl(link: string) {
+	try {
+		const u = new URL(link);
+		if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+		const host = u.hostname.replace(/^www\./, "");
+		if (host === "youtu.be") return `https://www.youtube-nocookie.com/embed/${u.pathname.slice(1)}`;
+		if (host.endsWith("youtube.com")) {
+			const id = u.searchParams.get("v") ?? u.pathname.split("/").pop();
+			return `https://www.youtube-nocookie.com/embed/${id}`;
+		}
+		if (host.endsWith("vimeo.com")) return `https://player.vimeo.com/video/${u.pathname.split("/").filter(Boolean).pop()}`;
+		return link;
+	} catch {
+		return null;
+	}
+}
+const src = embedUrl(url);
+---
+
+{src && <Section background={background} spacing={spacing}>
+	<figure class="uk-margin-remove uk-margin-auto" style={`max-width: ${WIDTHS[width ?? ""] ?? WIDTHS.Medium};`}>
+		<iframe src={src} width="1920" height="1080" allowfullscreen loading="lazy" uk-responsive uk-video="automute: true; autoplay: false" title={caption ?? "Video"}></iframe>
+		{caption && <figcaption class="uk-text-meta uk-text-center uk-margin-small-top">{caption}</figcaption>}
+	</figure>
+</Section>}

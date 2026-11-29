@@ -1,0 +1,30 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "emdash-uikit-xano",
+	"main": "./src/worker.ts",
+	"compatibility_date": "2026-02-24",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": { "enabled": true },
+	"vars": {
+		// CRM Sync Brand Studio brand (crm-sync.dev/brand/<slug>/theme.css). Empty: plain UIkit.
+		"BRAND_SLUG": "",
+		// Xano, one of the two (see src/xano.ts). Empty: Xano blocks render nothing.
+		"XANO_BASE_URL": "",
+		"XANO_PROXY_URL": "",
+		// Turnstile on Xano forms. The site key is public; the secret belongs wherever the
+		// token is verified (your proxy, or a Xano function calling Siteverify), never here.
+		"TURNSTILE_SITEKEY": "",
+		// Comma-separated "group/path" endpoints whose forms show the widget.
+		"TURNSTILE_ENDPOINTS": "",
+		// "true" adds X-Robots-Tag: noindex for preview or demo copies.
+		"NOINDEX": "",
+	},
+	// Optional: a forwarding service as a binding, used for server-side calls.
+	// "services": [{ "binding": "XANO", "service": "<your-xano-proxy-worker>" }],
+	"d1_databases": [{ "binding": "DB", "database_name": "emdash-uikit-xano" }],
+	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "emdash-uikit-xano-media" }],
+	// Sandboxed plugins require Worker Loader, available on Workers paid plans. Uncomment to enable:
+	// "worker_loaders": [{ "binding": "LOADER" }],
+	// EmDash maintenance (scheduled publishing and cleanup).
+	"triggers": { "crons": ["* * * * *"] },
+}

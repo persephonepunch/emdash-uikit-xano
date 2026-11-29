@@ -1,0 +1,45 @@
+---
+import Section from "./Section.astro";
+import ShopifyStore from "./ShopifyStore.astro";
+
+const { value } = Astro.props;
+const { store_domain, public_token, product, background, spacing } = value;
+---
+
+<ShopifyStore domain={store_domain} token={public_token} />
+<Section background={background} spacing={spacing} container="large">
+	<shopify-context type="product" handle={product}>
+		<template>
+			<div class="uk-grid-large uk-child-width-1-2@m" uk-grid>
+				<div>
+					<shopify-media width="700" height="700" max-images="1" query="product.selectedOrFirstAvailableVariant.image"></shopify-media>
+					<div class="crm-shop-thumbs uk-margin-small-top">
+						<shopify-list-context type="image" query="product.images" first="4">
+							<template>
+								<div><shopify-media width="160" height="160" query="image"></shopify-media></div>
+							</template>
+						</shopify-list-context>
+					</div>
+				</div>
+				<div>
+					<h1 class="uk-h2 uk-margin-small"><shopify-data query="product.title"></shopify-data></h1>
+					<p class="uk-text-lead">
+						<shopify-money query="product.selectedOrFirstAvailableVariant.price"></shopify-money>
+						<shopify-money class="crm-shop-compare" query="product.selectedOrFirstAvailableVariant.compareAtPrice"></shopify-money>
+					</p>
+					<shopify-variant-selector></shopify-variant-selector>
+					<div class="uk-margin-medium uk-flex uk-flex-wrap" style="gap: 10px;">
+						<button class="uk-button uk-button-primary" onclick="document.getElementById('crm-cart').addLine(event).showModal();" shopify-attr--disabled="!product.selectedOrFirstAvailableVariant.availableForSale">Add to cart</button>
+						<button class="uk-button uk-button-default" onclick="document.querySelector('shopify-store').buyNow(event)" shopify-attr--disabled="!product.selectedOrFirstAvailableVariant.availableForSale">Buy now</button>
+					</div>
+					<ul uk-accordion="collapsible: true">
+						<li class="uk-open">
+							<a class="uk-accordion-title" href="#">Description</a>
+							<div class="uk-accordion-content"><shopify-data query="product.descriptionHtml"></shopify-data></div>
+						</li>
+					</ul>
+				</div>
+			</div>
+		</template>
+	</shopify-context>
+</Section>

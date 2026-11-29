@@ -1,0 +1,32 @@
+---
+import { Image } from "emdash/ui";
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { heading, items = [], background, spacing } = value;
+---
+
+<Section background={background} spacing={spacing}>
+	{heading && <h3 class="uk-text-center">{heading}</h3>}
+	<div uk-slider class="uk-margin uk-text-center">
+		<div class="uk-position-relative">
+			<ul class="uk-slider-items uk-grid">
+				{items.map((item: any) => (
+					<li class="el-item uk-width-1-1 uk-width-1-3@m">
+						<div class="uk-cover-container">
+							{item.image && <Image image={item.image} alt={item.title ?? ""} class="el-image" />}
+							<div class="uk-position-center">
+								<div class="uk-panel uk-padding uk-margin-remove-first-child">
+									{item.title && <h3 class="el-title uk-margin-top uk-margin-remove-bottom">{item.title}</h3>}
+									{item.subtitle && <div class="el-meta uk-text-meta uk-margin-top">{item.subtitle}</div>}
+								</div>
+							</div>
+							{item.link && <a class="uk-position-cover" href={item.link} aria-label={item.title ?? ""}></a>}
+						</div>
+					</li>
+				))}
+			</ul>
+		</div>
+		<ul class="uk-slider-nav uk-dotnav uk-flex-center uk-margin-medium"></ul>
+	</div>
+</Section>

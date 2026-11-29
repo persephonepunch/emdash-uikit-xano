@@ -1,0 +1,20 @@
+---
+import { PortableText } from "emdash/ui";
+import Button from "./Button.astro";
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { heading, body, button_label, button_link, background, spacing } = value;
+---
+
+<Section background={background ?? "Dark"} spacing={spacing ?? "Small"}>
+	<div class="uk-flex-middle" uk-grid>
+		<div class="uk-width-3-4@l">
+			<h2 class="uk-h3">{heading}</h2>
+			{body && <div class="uk-margin uk-text-left" style="font-weight: 300;"><PortableText value={body} /></div>}
+		</div>
+		<div class="uk-width-expand@l uk-text-right@l">
+			<Button label={button_label} link={button_link} />
+		</div>
+	</div>
+</Section>

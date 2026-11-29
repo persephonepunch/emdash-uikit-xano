@@ -1,0 +1,25 @@
+---
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { heading, tiles = [], background, spacing } = value;
+const COLORS: Record<string, string> = { Light: "uk-tile-muted", Primary: "uk-tile-primary", Dark: "uk-tile-secondary" };
+---
+
+<Section background={background} spacing={spacing}>
+	{heading && <h2 class="uk-h1">{heading}</h2>}
+	<div class="uk-child-width-expand@m uk-grid-match" uk-grid>
+		{tiles.map((tile: any, i: number) => (
+			<div>
+				<div class:list={["uk-tile", COLORS[tile.color] ?? (i % 2 ? COLORS.Primary : COLORS.Light), tile.color === "Dark" && "uk-light"]}>
+					<div class="uk-panel uk-margin-remove-first-child uk-margin">
+						<h3 class="el-title uk-margin-top uk-margin-remove-bottom">{tile.title}</h3>
+					</div>
+					{tile.button_label && tile.button_link && (
+						<div class="uk-margin"><a class="el-content uk-button uk-button-text" href={tile.button_link}>{tile.button_label}</a></div>
+					)}
+				</div>
+			</div>
+		))}
+	</div>
+</Section>

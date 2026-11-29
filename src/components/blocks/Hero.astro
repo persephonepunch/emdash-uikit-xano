@@ -1,0 +1,30 @@
+---
+import { Image } from "emdash/ui";
+import Button from "./Button.astro";
+
+const { value } = Astro.props;
+const { image, heading, subheading, text, button_label, button_link, height, align } = value;
+const viewport = height === "Medium" ? undefined : height === "Large" ? "offset-top: true; offset-bottom: 20;" : "offset-top: true;";
+const alignClass = align === "Center" ? "uk-text-center" : align === "Right" ? "uk-text-right" : "uk-text-left";
+---
+
+<div class="uk-section-default uk-light">
+	<div
+		class:list={["uk-cover-container uk-section uk-flex uk-flex-middle", height === "Medium" ? "uk-section-xlarge" : "uk-section-small"]}
+		uk-height-viewport={viewport}
+		style="background-color: #222;"
+	>
+		{image && <Image image={image} alt="" uk-cover priority />}
+		{image && <div class="uk-position-cover" style="background: rgba(0, 0, 0, 0.3);"></div>}
+		<div class="uk-width-1-1 uk-position-relative">
+			<div class="uk-container">
+				<div class={alignClass}>
+					<h1 class="uk-heading-hero">{heading}</h1>
+					{subheading && <div class="uk-margin"><h4 class="lettercap">{subheading}</h4></div>}
+					{text && <div class="uk-margin"><p>{text}</p></div>}
+					{button_label && button_link && <div class="uk-margin-medium"><Button label={button_label} link={button_link} /></div>}
+				</div>
+			</div>
+		</div>
+	</div>
+</div>

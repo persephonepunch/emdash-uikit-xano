@@ -1,0 +1,45 @@
+---
+import Section from "./Section.astro";
+import ShopifyStore from "./ShopifyStore.astro";
+
+const { value } = Astro.props;
+const { store_domain, public_token, collection, heading, count, columns, background, spacing } = value;
+---
+
+<ShopifyStore domain={store_domain} token={public_token} />
+<Section background={background} spacing={spacing} container="large">
+	{heading && <h2 class="uk-h1 uk-margin-medium">{heading}</h2>}
+	<shopify-context type="collection" handle={collection}>
+		<template>
+			<div class="crm-shop-grid" style={`--crm-shop-columns: ${columns || 4};`}>
+				<shopify-list-context type="product" query="collection.products" first={count || "8"}>
+					<template>
+						<div
+							class="crm-shop-card uk-card uk-card-default"
+							tabindex="0"
+							onclick="document.getElementById('crm-product-modal').showModal(); document.getElementById('crm-product-modal-context').update(event);"
+						>
+							<div class="uk-card-media-top uk-inline uk-width-1-1">
+								<shopify-media width="480" height="480" max-images="1" query="product.selectedOrFirstAvailableVariant.image"></shopify-media>
+								<div class="uk-position-bottom-center uk-position-small crm-shop-quick">
+									<button
+										class="uk-button uk-button-primary uk-button-small"
+										onclick="event.stopPropagation(); document.getElementById('crm-cart').addLine(event).showModal();"
+										shopify-attr--disabled="!product.selectedOrFirstAvailableVariant.availableForSale"
+									>Quick add</button>
+								</div>
+							</div>
+							<div class="uk-card-body uk-padding-small">
+								<h3 class="uk-h5 uk-margin-remove"><shopify-data query="product.title"></shopify-data></h3>
+								<p class="uk-margin-small-top uk-margin-remove-bottom">
+									<shopify-money query="product.selectedOrFirstAvailableVariant.price"></shopify-money>
+									<shopify-money class="crm-shop-compare" query="product.selectedOrFirstAvailableVariant.compareAtPrice"></shopify-money>
+								</p>
+							</div>
+						</div>
+					</template>
+				</shopify-list-context>
+			</div>
+		</template>
+	</shopify-context>
+</Section>

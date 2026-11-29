@@ -1,0 +1,147 @@
+---
+import { env } from "cloudflare:workers";
+import { xanoEndpoint, xanoUrl } from "../../xano";
+import Section from "./Section.astro";
+
+const { value } = Astro.props;
+const { endpoint, heading, intro, fields = [], submit_label, success_message, background, spacing } = value;
+// Endpoints listed in TURNSTILE_ENDPOINTS get a Turnstile widget. The token is sent with the
+// form as cf-turnstile-response; your proxy or Xano function must verify it with Siteverify.
+// The action is the endpoint's last segment, which the service checks.
+const vars = env as { TURNSTILE_SITEKEY?: string; TURNSTILE_ENDPOINTS?: string };
+const ep = xanoEndpoint(endpoint || "");
+const guardedEndpoints = (vars.TURNSTILE_ENDPOINTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const turnstile = vars.TURNSTILE_SITEKEY && guardedEndpoints.includes(ep) ? { sitekey: vars.TURNSTILE_SITEKEY, action: ep.split("/").pop() } : null;
+const action = xanoUrl(endpoint || "");
+const id = `xf-${Math.random().toString(36).slice(2, 9)}`;
+const slug = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, "_");
+---
+
+{action && <Section background={background} spacing={spacing}>
+	<div class="uk-width-xlarge uk-margin-auto">
+		{heading && <h2 class="uk-h2">{heading}</h2>}
+		{intro && <p>{intro}</p>}
+		<form id={id} class="uk-form-stacked" data-xano-form={action} novalidate>
+			{fields.map((f: any) => {
+				const name = slug(f.name || f.label || "field");
+				const fid = `${id}-${name}`;
+				if (f.type === "Hidden") return <input type="hidden" name={name} value={f.value ?? ""} />;
+				if (f.type === "Checkbox")
+					return (
+						<div class="uk-margin">
+							<label>
+								<input class="uk-checkbox" type="checkbox" name={name} required={!!f.required} /> {f.label}
+							</label>
+						</div>
+					);
+				return (
+					<div class="uk-margin">
+						<label class="uk-form-label" for={fid}>
+							{f.label}
+							{f.required && " *"}
+						</label>
+						<div class="uk-form-controls">
+							{f.type === "Long text" ? (
+								<textarea class="uk-textarea" id={fid} name={name} rows="5" required={!!f.required}>{f.value ?? ""}</textarea>
+							) : (
+								<input
+									class="uk-input"
+									id={fid}
+									name={name}
+									type={f.type === "Email" ? "email" : f.type === "Phone" ? "tel" : "text"}
+									value={f.value ?? ""}
+									required={!!f.required}
+								/>
+							)}
+						</div>
+					</div>
+				);
+			})}
+			{turnstile && <div class="uk-margin" data-turnstile data-sitekey={turnstile.sitekey} data-action={turnstile.action}></div>}
+			<div class="uk-margin">
+				<button class="uk-button uk-button-primary" type="submit">{submit_label || "Send"}</button>
+			</div>
+			<div class="crm-form-done" data-xano-done hidden>{success_message || "Thank you, we'll be in touch."}</div>
+			<div class="uk-alert uk-alert-danger" data-xano-error hidden>Something went wrong. Please try again.</div>
+		</form>
+	</div>
+</Section>}
+
+{action && turnstile && <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=crmTurnstileReady" async defer></script>}
+
+<style>
+	/* Confirmation: a rule and type in the brand colour, no box. */
+	.crm-form-done {
+		margin-top: 20px;
+		padding-top: 12px;
+		border-top: 2px solid var(--global-primary-background, var(--brand-primary, #1e87f0));
+		color: var(--global-primary-background, var(--brand-primary, #1e87f0));
+	}
+</style>
+
+<script is:inline>
+	// Renders each form's Turnstile widget once the API has loaded, keeping its widget ID.
+	window.crmTurnstileReady = function () {
+		document.querySelectorAll("[data-turnstile]:not([data-ts-id])").forEach(function (el) {
+			var id = window.turnstile.render(el, { sitekey: el.getAttribute("data-sitekey"), action: el.getAttribute("data-action") });
+			el.setAttribute("data-ts-id", id);
+		});
+	};
+	if (window.turnstile) window.crmTurnstileReady();
+
+	// Sends the form to Xano as JSON (checkboxes as true/false) only when the visitor submits it.
+	document.querySelectorAll("form[data-xano-form]:not([data-ready])").forEach(function (form) {
+		form.setAttribute("data-ready", "");
+		form.addEventListener("submit", function (event) {
+			event.preventDefault();
+			if (!form.reportValidity()) return;
+			var done = form.querySelector("[data-xano-done]");
+			var fail = form.querySelector("[data-xano-error]");
+			var button = form.querySelector("button[type=submit]");
+			var check = form.querySelector("[data-turnstile]");
+			var widget = check && check.getAttribute("data-ts-id");
+			if (!fail.hasAttribute("data-default")) fail.setAttribute("data-default", fail.textContent);
+			if (check && !(widget && window.turnstile && window.turnstile.getResponse(widget))) {
+				done.hidden = true;
+				fail.textContent = "Please complete the check above the button.";
+				fail.hidden = false;
+				return;
+			}
+			var body = {};
+			Array.prototype.forEach.call(form.elements, function (el) {
+				if (!el.name) return;
+				body[el.name] = el.type === "checkbox" ? el.checked : el.value;
+			});
+			done.hidden = fail.hidden = true;
+			button.disabled = true;
+			fetch(form.getAttribute("data-xano-form"), {
+				method: "POST",
+				headers: { "content-type": "application/json", accept: "application/json" },
+				body: JSON.stringify(body),
+			})
+				.then(function (res) {
+					if (res.ok) {
+						form.reset();
+						done.hidden = false;
+						return;
+					}
+					// The service says why it refused (e.g. "email domain does not exist").
+					return res.json().then(
+						function (data) { throw { reason: (data && typeof data.error === "string" && data.error) || "" }; },
+						function () { throw { reason: "" }; }
+					);
+				})
+				.catch(function (err) {
+					// Only the service's own reasons are shown; network errors get the default text.
+					var reason = err && typeof err.reason === "string" ? err.reason : "";
+					fail.textContent = reason ? reason.charAt(0).toUpperCase() + reason.slice(1) + "." : fail.getAttribute("data-default");
+					fail.hidden = false;
+				})
+				.finally(function () {
+					button.disabled = false;
+					// A token works once: get a fresh one for the next attempt.
+					if (widget && window.turnstile) window.turnstile.reset(widget);
+				});
+		});
+	});
+</script>

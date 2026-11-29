@@ -1,0 +1,15 @@
+---
+import Site from "../layouts/Site.astro";
+Astro.response.status = 404;
+---
+
+<Site title="Page not found">
+	<div class="uk-section uk-section-large">
+		<div class="uk-container uk-text-center">
+			<p class="uk-heading-xlarge uk-text-muted uk-margin-remove">404</p>
+			<h1 class="uk-h2">Page not found</h1>
+			<p>The page you're looking for doesn't exist or has moved.</p>
+			<a class="uk-button uk-button-primary" href="/">Go home</a>
+		</div>
+	</div>
+</Site>
