@@ -16,10 +16,24 @@ It is written in Rust and compiled to WebAssembly with [workers-rs](https://gith
 
 | Response | When |
 |---|---|
-| `401` | Missing or wrong `x-webflow-signature`, or `x-webflow-timestamp` more than 5 minutes off |
-| `422` | The live item doesn't fit the struct, for example a bad GTIN |
+| `200` | Xano stored the item (or the removal) |
+| `400` | The webhook body isn't a Webflow event |
+| `401` | Missing or wrong `x-webflow-signature`, or `x-webflow-timestamp` more than 5 minutes off. Not logged: the caller isn't Webflow |
+| `422` | Refused: the live item doesn't fit the Rust struct (the Worker logs it in Xano as `refused`, by `worker`), or Xano refused it (400, logged by Xano) |
+| `502` | Webflow's API or Xano failed (wrong token, 5xx, rate limit, unreachable), so Webflow retries |
 
-Each request to Xano carries `idempotency-key: webflow:{item}:{published|unpublished}`, so Xano can ignore Webflow's retries.
+A failure is never reported to Webflow as success, so Webflow's webhook log shows it and Webflow retries.
+
+Each request to Xano carries `idempotency-key: webflow:{item}:{published|unpublished|refused}`.
+
+## The Xano side
+
+The endpoint behind `XANO_ITEMS_URL` takes `{type, webflow_id, name, slug, gtin, last_published, reason}`, where `type` is `published`, `unpublished` or `refused`. It should:
+
+1. Check the Bearer token (store only its SHA-256, refuse everything if it doesn't match).
+2. Check the GTIN again: 14 digits as text, check digit.
+3. Upsert the current state by `webflow_id` in a `webflow_items` table.
+4. Add one row per call to an append-only `webflow_events` table: event type, `stored` or `refused`, the reason, who refused it (`worker` or `xano`), the GTIN as received, a SHA-256 of the content and the idempotency key. Log before returning the error, so refusals are kept too.
 
 ## Signature
 
@@ -50,8 +64,9 @@ Then create the webhooks through the Webflow API (`POST /v2/sites/{site_id}/webh
 
 ## Tested
 
-- `cargo test`: `00012345678905` round-trips as the same 14 characters, `012345678905` pads to it; `12345678905`, a wrong check digit, a GTIN sent as a JSON number and an unknown field are refused; a wrong secret, a changed body and a stale timestamp are refused.
-- `wrangler deploy --dry-run` with `worker` 0.9.0: 405 KiB, 121 KiB gzipped.
+- `cargo test` (4 tests): `00012345678905` round-trips as the same 14 characters, `012345678905` pads to it; `12345678905`, a wrong check digit, a GTIN sent as a JSON number and an unknown field are refused; a wrong secret, a changed body and a stale timestamp are refused; Xano 2xx maps to 200, 400 to 422, anything else to 502.
+- `wrangler deploy --dry-run` with `worker` 0.9.0: 409 KiB, 121 KiB gzipped.
+- The Xano side above, tested against a live Xano endpoint: wrong token 403; stored; zeros stripped, a wrong check digit and a bad type refused and logged; a Worker refusal logged; unpublish stored.
 - **Not yet tested against a live Webflow webhook.** Webflow's own examples sign `JSON.stringify` of the parsed body; this Worker checks the raw body, which should be the same bytes. Confirm with one real webhook before relying on it.
 
 ## More

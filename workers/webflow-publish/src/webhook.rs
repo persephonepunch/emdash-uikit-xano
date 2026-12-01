@@ -33,3 +33,16 @@ pub struct ProductFields { pub name: String, pub slug: String, pub gtin: Gtin14 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item { pub id: String, pub last_published: Option<String>, pub field_data: ProductFields }
+
+/// What the Worker tells Webflow after Xano answers. Webflow retries any non-2xx,
+/// so a failure is never reported as success.
+/// - 2xx: stored (or logged) in Xano -> 200
+/// - 400: Xano refused the item (already logged in webflow_events) -> 422
+/// - anything else (403 wrong token, 5xx, rate limit) -> 502, so Webflow retries
+pub fn status_for_xano(xano_status: u16) -> u16 {
+    match xano_status {
+        200..=299 => 200,
+        400 => 422,
+        _ => 502,
+    }
+}

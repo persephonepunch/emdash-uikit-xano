@@ -37,3 +37,12 @@ fn signature() {
     let e: Event = serde_json::from_str(body).unwrap();
     assert_eq!(e.payload.collection_id, "c1");
 }
+
+#[test]
+fn xano_status_reaches_webflow() {
+    assert_eq!(status_for_xano(200), 200); // stored or logged
+    assert_eq!(status_for_xano(400), 422); // refused by Xano, already logged
+    assert_eq!(status_for_xano(403), 502); // wrong token: retry after fixing the secret
+    assert_eq!(status_for_xano(429), 502);
+    assert_eq!(status_for_xano(500), 502);
+}
