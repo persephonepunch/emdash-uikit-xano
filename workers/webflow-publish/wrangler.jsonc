@@ -1,0 +1,15 @@
+// A separate Worker from the EmDash site in the repo root.
+// Secrets (never in this file):
+//   npx wrangler secret put WEBFLOW_WEBHOOK_SECRET
+//   npx wrangler secret put WEBFLOW_TOKEN
+//   npx wrangler secret put XANO_API_KEY
+{
+  "name": "webflow-publish",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-11-01",
+  "build": { "command": "cargo install -q worker-build && worker-build --release" },
+  "vars": {
+    // Xano endpoint that validates again and stores the item
+    "XANO_ITEMS_URL": "https://<instance>.xano.io/api:<group>/webflow_items"
+  }
+}
