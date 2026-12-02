@@ -253,16 +253,23 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 4. Run `cargo test`, and test the Xano endpoint with one passing and one failing value.
 5. Update this file.
 
-## 13. First real run: dropship-ysl, 2 December 2026
+## 13. Data shape example: a store migrated from SAP through a JDA CSV
 
-Read-only audit of a store migrated from SAP, with barcodes loaded through a JDA CSV:
+The shapes below come from a real read-only audit of 4,545 variants, 2 December 2026. The values are anonymised but keep their exact shape: same lengths, same way the barcode was built from the SKU. GS1's own example company prefix, `0614141`, stands in for the store's.
 
-| | Variants |
-|---|---|
-| Checked | 4,545 |
-| `missing` | 3,264 |
-| `sku_in_barcode` (the SAP/JDA item number, or a number built from it, e.g. `0015518311` from SKU `1551831_DELILAH_MOSS`, shared by three colour variants) | 1,241 |
-| `wrong_length` | 1 |
-| **Usable GTINs** | **39**, all under one GS1 company prefix (`0810056`) |
+| What the barcode field held | Shape (anonymised example) | Issue | Variants |
+|---|---|---|---|
+| Nothing | `""` | `missing` | 3,264 |
+| The SKU itself: a 6- or 7-digit SAP/JDA item number | SKU `2468136`, barcode `2468136` | `sku_in_barcode` | 1,241 in total |
+| A number built from the SKU base: two zeros, the 7 digits, one more digit; the same value on every colour variant | SKUs `2468135_ARLO_MOSS`, `2468135_ARLO_STONE`, `2468135_ARLO_DOVE`, all with barcode `0024681351` | `sku_in_barcode` | (included above) |
+| The SKU base plus one digit | SKU `1357924_ARLO_CEMENT`, barcode `13579245` | `sku_in_barcode` | (included above) |
+| Another length | | `wrong_length` | 1 |
+| A real GTIN-12, all under one company prefix | `0614141xxxxx` (GTIN-13 view `0614141…`) | none | **39 usable** |
 
-Before the `sku_in_barcode` check existed, 112 of those SKUs were reported as `leading_zero_lost` with a suggested GTIN; that check now runs first. Most missing barcodes are on third-party brands, whose real GTINs come from the supplier.
+What the shapes show:
+
+- **The barcode field was used for the item number.** That's the usual result of loading an ERP export where the column was mapped to "barcode" because it was the only numeric identifier.
+- **Numbers built from the SKU look like GTINs.** `0024681351` is 10 digits, so it fails on length; but a 7-digit SKU such as `2468136`, padded to `02468136`, passes the GTIN-8 check digit. About one 7-digit SKU in ten does, by chance. Before `sku_in_barcode` existed, 112 of them were reported as `leading_zero_lost` with a suggested GTIN; that check now runs first.
+- **One value on every colour variant** breaks the one-GTIN-per-trade-item rule even before format: each colour is its own trade item and needs its own GTIN.
+- **Most missing barcodes were on third-party brands,** whose real GTINs come from the supplier.
+- **The 39 valid GTINs shared one prefix.** Check with Verified by GS1 whose prefix it is; if it's yours, set `GS1_COMPANY_PREFIXES` to it.

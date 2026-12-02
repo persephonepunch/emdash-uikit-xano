@@ -88,7 +88,7 @@ pub fn classify(raw: Option<&str>, company_prefixes: &[String]) -> Result<String
 /// The SKU, or a number built from it, sitting in the barcode field: an ERP or WMS item
 /// number (SAP material, JDA item) is not a GTIN, even when it happens to pass a check digit.
 /// Matches the whole SKU, or the SKU's leading run of 5+ digits inside the barcode
-/// (e.g. SKU 1551831_DELILAH_MOSS and barcode 0015518311).
+/// (e.g. SKU 2468135_ARLO_MOSS and barcode 0024681351).
 pub fn sku_in_barcode(barcode: &str, sku: &str) -> bool {
     let (b, s) = (barcode.trim(), sku.trim());
     if b.is_empty() || s.is_empty() { return false; }
