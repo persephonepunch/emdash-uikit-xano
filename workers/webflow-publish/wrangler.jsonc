@@ -24,7 +24,7 @@
     "IMAGE_HOSTS": "cdn.prod.website-files.com,uploads-ssl.webflow.com",
     // The Shopify store the join keys are applied to (and the barcode audit reads)
     "SHOPIFY_SHOP": "<store>.myshopify.com",
-    // Your GS1 company prefixes in GTIN-13 form, comma-separated (e.g. "0614141"). Empty skips that audit check.
+    // GS1 company prefixes in GTIN-13 form, comma-separated (e.g. "0614141"): your own for your brand, your suppliers' for a dropship store. Empty skips that audit check.
     "GS1_COMPANY_PREFIXES": ""
   },
   // Every 5 minutes: apply pending join keys to Shopify. 06:00 UTC daily: barcode audit.
