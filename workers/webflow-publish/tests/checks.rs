@@ -27,15 +27,15 @@ fn sign(secret: &str, ts: &str, body: &str) -> String {
 
 #[test]
 fn signature() {
-    let body = r#"{"triggerType":"collection_item_published","payload":{"id":"i1","collectionId":"c1"}}"#;
+    let body = r#"{"triggerType":"collection_item_published","payload":{"id":"64f1a2b3c4d5e6f708192a3b","collectionId":"64f1a2b3c4d5e6f708192a3c"}}"#;
     let ts = "1764590000000";
     let sig = sign("s3cret", ts, body);
     assert!(verify("s3cret", ts, body, &sig, 1764590060000).is_ok());
     assert_eq!(verify("wrong", ts, body, &sig, 1764590060000), Err("signature mismatch"));
-    assert_eq!(verify("s3cret", ts, &body.replace("i1", "i2"), &sig, 1764590060000), Err("signature mismatch"));
+    assert_eq!(verify("s3cret", ts, &body.replace("2a3b", "2a3d"), &sig, 1764590060000), Err("signature mismatch"));
     assert_eq!(verify("s3cret", ts, body, &sig, 1764590400001), Err("stale timestamp"));
     let e: Event = serde_json::from_str(body).unwrap();
-    assert_eq!(e.payload.collection_id, "c1");
+    assert_eq!(e.payload.collection_id.as_str(), "64f1a2b3c4d5e6f708192a3c");
 }
 
 #[test]

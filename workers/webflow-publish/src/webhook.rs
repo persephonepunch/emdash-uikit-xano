@@ -3,6 +3,7 @@
 use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
+use crate::fields::{Name, Slug, Timestamp, WebflowId};
 use crate::gtin::Gtin14;
 
 pub const MAX_AGE_MS: u64 = 300_000;
@@ -22,17 +23,17 @@ pub struct Event { pub trigger_type: String, pub payload: ItemRef }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ItemRef { pub id: String, pub collection_id: String }
+pub struct ItemRef { pub id: WebflowId, pub collection_id: WebflowId }
 
 // The typed shape of one Collection item. Unknown fields are refused, and a GTIN
 // stored as a number fails here, not three systems later.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ProductFields { pub name: String, pub slug: String, pub gtin: Gtin14 }
+pub struct ProductFields { pub name: Name, pub slug: Slug, pub gtin: Gtin14 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Item { pub id: String, pub last_published: Option<String>, pub field_data: ProductFields }
+pub struct Item { pub id: WebflowId, pub last_published: Option<Timestamp>, pub field_data: ProductFields }
 
 /// What the Worker tells Webflow after Xano answers. Webflow retries any non-2xx,
 /// so a failure is never reported as success.

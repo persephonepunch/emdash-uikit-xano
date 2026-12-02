@@ -43,9 +43,11 @@ Webflow sends `x-webflow-timestamp` (milliseconds) and `x-webflow-signature`, th
 - Webhooks created by an OAuth app are signed with the app's client secret.
 - **Webhooks created in the Webflow dashboard are not signed,** so create the webhook through the API.
 
-## Fields
+## Fields and rules
 
-`src/webhook.rs` expects a Collection with the fields `name`, `slug` and `gtin`. Change `ProductFields` to match your Collection's field slugs; keep `#[serde(deny_unknown_fields)]` and `Gtin14`.
+`src/webhook.rs` expects a Collection with the fields `name`, `slug` and `gtin`. Each field has a Rust type in `src/fields.rs` or `src/gtin.rs` (`WebflowId`, `Name`, `Slug`, `Gtin14`, `Timestamp`) that checks its rule when the JSON is parsed, and the Xano endpoint checks the same rules again. Unknown fields are refused.
+
+**[PUBLISHING-RULES.md](PUBLISHING-RULES.md)** lists every check and rule: who may call, each field's rule and error, the event types, what Webflow is told, what is logged, and how to change a rule.
 
 ## Set up
 
@@ -64,7 +66,7 @@ Then create the webhooks through the Webflow API (`POST /v2/sites/{site_id}/webh
 
 ## Tested
 
-- `cargo test` (4 tests): `00012345678905` round-trips as the same 14 characters, `012345678905` pads to it; `12345678905`, a wrong check digit, a GTIN sent as a JSON number and an unknown field are refused; a wrong secret, a changed body and a stale timestamp are refused; Xano 2xx maps to 200, 400 to 422, anything else to 502.
+- `cargo test` (9 tests): field rules for `webflow_id`, name, slug and `last_published`; `00012345678905` round-trips as the same 14 characters, `012345678905` pads to it; `12345678905`, a wrong check digit, a GTIN sent as a JSON number and an unknown field are refused; a wrong secret, a changed body and a stale timestamp are refused; Xano 2xx maps to 200, 400 to 422, anything else to 502.
 - `wrangler deploy --dry-run` with `worker` 0.9.0: 409 KiB, 121 KiB gzipped.
 - The Xano side above, tested against a live Xano endpoint: wrong token 403; stored; zeros stripped, a wrong check digit and a bad type refused and logged; a Worker refusal logged; unpublish stored.
 - **Not yet tested against a live Webflow webhook.** Webflow's own examples sign `JSON.stringify` of the parsed body; this Worker checks the raw body, which should be the same bytes. Confirm with one real webhook before relying on it.
