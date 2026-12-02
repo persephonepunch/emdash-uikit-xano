@@ -193,6 +193,7 @@ A failure is never reported to Webflow as success.
 | `PRODUCTS_COLLECTION_ID`, `CATEGORIES_COLLECTION_ID`, `TAGS_COLLECTION_ID` | Vars | Webflow Collection ids |
 | `ONBOARDING_FORM_NAME` | Var | The form's name in the Designer |
 | `IMAGE_HOSTS` | Var | Allowed image hosts, comma-separated |
+| `SYNC_BREAKER_MAX_FAILURE_SHARE`, `SYNC_BREAKER_MIN_BATCH` | Vars | The sync's circuit breaker: trip above this failure share (default 0.2), never below this many items (default 5) |
 | `GTIN_EXEMPT_PRODUCT_TYPES`, `GTIN_EXEMPT_TAGS` | Vars | For the audit: product type prefixes and tags (comma-separated, any case) whose products legitimately have no GTIN, e.g. `Rugs` and `Custom Order` |
 | `FORM_SEEN` | KV namespace | Submission ids already drafted |
 
@@ -230,6 +231,14 @@ Every 5 minutes the Worker asks Xano for up to 25 `pending` items and, for each 
 | Webflow changed the item while the sync ran | Xano keeps it `pending` (the result's `seen_updated_at` no longer matches) and the next run applies the new keys |
 | A step fails half-way | Whatever was applied is recorded as owned, so a retry neither duplicates nor orphans it |
 | Xano or Shopify unavailable | Logged; nothing is marked; the next run retries |
+| More than 20% of a run fails | The breaker trips: nothing more is written, items stay pending, later runs are skipped until `POST /breaker/reset` |
+
+**Circuit breaker.** A refused item is normal; a large share of one run refused is a systemic fault (a broken export, a changed API, a mapping error such as SKUs in the barcode column). The sync therefore runs in two phases:
+
+1. **Prepare, read-only.** Every item in the run is matched and planned; nothing is written. If more than `SYNC_BREAKER_MAX_FAILURE_SHARE` of the run fails (default 0.2, i.e. more than 20%; runs smaller than `SYNC_BREAKER_MIN_BATCH`, default 5, never trip), the breaker **trips**: nothing is written to Shopify, no item results are reported (every item stays `pending`), and the trip is recorded in Xano `sync_breaker` with up to five sample reasons.
+2. **Apply.** Items are written one by one. If failures pass the same threshold part-way, the run **stops**: what was already written is reported (so the sync's ownership record stays accurate), the rest stay `pending`, and the breaker trips.
+
+A tripped breaker **stays open**: every later run is skipped until a person has looked. `GET /breaker` shows the trip (phase, counts, reasons); `POST /breaker/reset` closes it and records the reset. Both need `Authorization: Bearer <ADMIN_TOKEN>`.
 
 **Shopify access:** a Dev Dashboard app in your organization with `read_products` and `write_products`, authenticated with the **client credentials grant**. Tokens last 24 hours and are cached in KV until five minutes before they expire, so the Worker holds no permanent Admin token. (Shopify's expiring-token mandate covers public apps: migrate by 1 January 2027, and non-expiring tokens get 403 from 1 April 2027. Custom and merchant-created apps are outside it, but short-lived tokens are the safer habit anyway.) The sync uses Admin API `2026-10`: variant barcodes are read through `barcodes` (the single `barcode` field is deprecated), and collection membership goes through sources (`collectionAddProducts` is gone).
 

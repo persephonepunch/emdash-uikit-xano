@@ -7,7 +7,7 @@ An optional, separate Cloudflare Worker for sites whose product content is writt
 
 And two scheduled jobs against your Shopify store:
 
-- **Shopify sync** (every 5 minutes): finds each published item's product by its GTIN barcode and applies the category's collection and the tags, removing only what it added itself.
+- **Shopify sync** (every 5 minutes): finds each published item's product by its GTIN barcode and applies the category's collection and the tags, removing only what it added itself. A **circuit breaker** plans the whole run read-only first; if more than 20% fails it writes nothing and stops the sync until `POST /breaker/reset`.
 - **Barcode audit** (daily, or `POST /audit`): lists every variant whose barcode needs cleaning before Amazon, Google Merchant or an agent can use it: missing, spreadsheet-mangled, leading zeros lost, bad check digit, placeholders, restricted or coupon ranges, not your GS1 prefix, duplicates. Read-only.
 
 It is written in Rust and compiled to WebAssembly with [workers-rs](https://github.com/cloudflare/workers-rs). The point is the types: a GTIN is a `Gtin14`, an image is an `ImageRef` that can't exist without alt text, a description is `RichText` that can't hold a script. A bad value is refused when the JSON is parsed, instead of three systems later.
@@ -46,6 +46,7 @@ A failure is never reported to Webflow as success.
 | `src/form.rs` | The onboarding form's fields and the draft item it becomes |
 | `src/webhook.rs` | Signature check (any of several secrets), event shapes, the Products item |
 | `src/shopify.rs` | The GTIN barcode join, the sync plan (add and remove only what the sync owns), the Admin GraphQL operations |
+| `src/breaker.rs` | The circuit breaker: when a run trips, what's recorded |
 | `src/audit.rs` | The barcode audit's checks and suggestions |
 | `src/lib.rs` | The Worker: routes, scheduled jobs, Webflow and Shopify API calls, forwarding to Xano |
 
@@ -86,13 +87,14 @@ The endpoint behind `XANO_ITEMS_URL` checks the Bearer token (only its SHA-256 i
 
 ## Tested
 
-- `cargo test`: 28 tests, including the identity rule (a GTIN or an exemption, never both, never neither; an MPN needs a brand), exempt items in the audit, JSON-LD without a GTIN, the barcode audit (every issue, suggestions that never fix, duplicates across products) and the sync plan (removes only what it added; category change; unpublish; already in the collection).
+- `cargo test`: 31 tests, including the circuit breaker (trips on share, not count; too small a run never trips; safe defaults), including the identity rule (a GTIN or an exemption, never both, never neither; an MPN needs a brand), exempt items in the audit, JSON-LD without a GTIN, the barcode audit (every issue, suggestions that never fix, duplicates across products) and the sync plan (removes only what it added; category change; unpublish; already in the collection).
 - Earlier tests: GTIN, ids, names, slugs, timestamps; images with alt text and the host allowlist; the rich-text allowlist (scripts, event handlers, `javascript:` and `http:` links, images, iframes, comments and styles refused); plain text and JSON-LD; the onboarding form (padding, a GTIN sent as a number, missing alt text, unknown fields, empty optional inputs); tag and category resolution (unpublished, a comma in a tag, a capital in a Shopify handle); several webhook secrets; Xano status mapping.
 - `wrangler deploy --dry-run`: 976 KiB, 309 KiB gzipped.
 - The sync and audit Xano endpoints against the live instance: pending list; a result marks the row synced; a stale result (Webflow changed the item mid-sync) keeps it pending; bad product ids, handles and tags refused; an audit report stored, a report with an unknown issue writes nothing. The Worker run locally: the sync cron reads Xano (and logs and retries when Xano is down), `/audit` refuses without the admin token.
 - The Worker running locally with **signed test webhooks** against the live Xano endpoint: unsigned, wrong secret and stale timestamp 401; not an event 400; another form and another Collection ignored; a form GTIN sent as a number, a missing hero alt and an image host not allowed 422 and logged in Xano as `form_refused`; unpublish stored. Calls that need Webflow's API returned 502 with a test token, as designed.
 - The Xano endpoint, 19 cases with the full record: complete items stored; missing or blank alt, http images, 26 more images, rich text with a script, `onclick`, `<img>`, a `javascript:` or `http:` link or `style`, a Shopify handle with a capital, a tag with a comma, and JSON-LD with the wrong GTIN or type all refused and logged.
-- **Not yet tested against a live Webflow site or a live Shopify store** (no client credentials yet). Creating the draft and reading the live item, category and tags haven't run against Webflow's API, and what Webflow sends for a form file upload is unconfirmed. See PUBLISHING-RULES.md section 9.
+- The breaker, end to end against the live Xano endpoint and a real store (read-only): six items whose GTINs aren't in the store tripped it in the prepare phase (6 of 6), nothing was written and every item stayed pending, the next run was skipped, `GET /breaker` showed the trip, `/breaker` refused requests without the admin token, `POST /breaker/reset` closed it, and Xano recorded the trip and the reset.
+- **Not yet tested against a live Webflow site or with Shopify write access.** Creating the draft and reading the live item, category and tags haven't run against Webflow's API, and what Webflow sends for a form file upload is unconfirmed. See PUBLISHING-RULES.md section 9.
 
 ## More
 

@@ -28,7 +28,10 @@
     "GS1_COMPANY_PREFIXES": "",
     // Products that legitimately have no GTIN, for the audit: product type prefixes and tags, comma-separated
     "GTIN_EXEMPT_PRODUCT_TYPES": "",
-    "GTIN_EXEMPT_TAGS": ""
+    "GTIN_EXEMPT_TAGS": "",
+    // Circuit breaker for the Shopify sync: trip when more than this share of a run fails, never below this many items
+    "SYNC_BREAKER_MAX_FAILURE_SHARE": "0.2",
+    "SYNC_BREAKER_MIN_BATCH": "5"
   },
   // Every 5 minutes: apply pending join keys to Shopify. 06:00 UTC daily: barcode audit.
   "triggers": { "crons": ["*/5 * * * *", "0 6 * * *"] },

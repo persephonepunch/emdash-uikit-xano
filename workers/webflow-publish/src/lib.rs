@@ -1,4 +1,5 @@
 pub mod audit;
+pub mod breaker;
 pub mod content;
 pub mod fields;
 pub mod form;
@@ -23,6 +24,9 @@ mod worker_entry {
 
     #[event(fetch)]
     async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
+        if (req.method() == Method::Get && req.path() == "/breaker") || (req.method() == Method::Post && req.path() == "/breaker/reset") {
+            return breaker_route(&req, &env).await;
+        }
         if req.method() == Method::Post && req.path() == "/audit" {
             return audit_on_demand(&req, &env).await;
         }
@@ -359,13 +363,29 @@ mod worker_entry {
         v.and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default()
     }
 
-    async fn sync_one(env: &Env, token: &str, row: &Value) -> SyncResult {
+    /// Everything read and decided for one item, before anything is written.
+    struct Prepared {
+        pid: String,
+        plan: crate::shopify::Plan,
+        desired_info: Value,
+        prev_tags: Vec<String>,
+        prev_coll: Option<String>,
+    }
+
+    enum Prep { Ready(Prepared), Done(SyncResult) }
+
+    impl Prep {
+        fn failed(&self) -> bool { matches!(self, Prep::Done(r) if r.outcome != "synced") }
+    }
+
+    /// Read-only: find the product, read what's there, and plan. No writes to Shopify.
+    async fn prepare_one(env: &Env, token: &str, row: &Value) -> Prep {
         use crate::joins::{ShopifyHandle, TagName};
         use crate::shopify::*;
         let prev_tags = strings(row.get("shopify_applied_tags"));
         let prev_coll = row.get("shopify_applied_collection").and_then(|c| c.as_str()).filter(|c| !c.is_empty()).map(str::to_string);
         let fail = |outcome: &'static str, detail: String, pid: Option<String>, coll: Option<String>, tags: Vec<String>|
-            SyncResult { outcome, product_id: pid, applied_collection: coll, applied_tags: tags, detail };
+            Prep::Done(SyncResult { outcome, product_id: pid, applied_collection: coll, applied_tags: tags, detail });
         let published = row.get("status").and_then(|s| s.as_str()) == Some("published");
 
         // Re-check the join keys read back from Xano with the same types.
@@ -411,12 +431,24 @@ mod worker_entry {
                 Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => return fail("error", m, Some(pid), prev_coll, prev_tags),
             }
             if desired_info.is_null() { return fail("error", format!("no Shopify collection with handle {h}"), Some(pid), prev_coll, prev_tags); }
+            if conditions_source(&desired_info).is_none() && desired_info.get("hasProduct").and_then(|b| b.as_bool()) != Some(true) {
+                return fail("error", format!("collection {h} has no conditions source to add the product to"), Some(pid), prev_coll, prev_tags);
+            }
         }
         let in_desired = desired_info.get("hasProduct").and_then(|b| b.as_bool()).unwrap_or(false);
 
-        // 3. Plan, then apply step by step, keeping track of what the sync owns.
-        let p = plan(&Want { published, tags: &desired_tags, collection: want_coll.as_deref() },
-                     &Have { current_tags: &current_tags, in_desired_collection: in_desired, prev_applied_tags: &prev_tags, prev_applied_collection: prev_coll.as_deref() });
+        // 3. Plan only.
+        let plan = plan(&Want { published, tags: &desired_tags, collection: want_coll.as_deref() },
+                        &Have { current_tags: &current_tags, in_desired_collection: in_desired, prev_applied_tags: &prev_tags, prev_applied_collection: prev_coll.as_deref() });
+        Prep::Ready(Prepared { pid, plan, desired_info, prev_tags, prev_coll })
+    }
+
+    /// Writes: apply one plan step by step, keeping track of what the sync owns.
+    async fn apply_one(env: &Env, token: &str, p: Prepared) -> SyncResult {
+        use crate::shopify::*;
+        let Prepared { pid, plan: p, desired_info, prev_tags, prev_coll } = p;
+        let fail = |detail: String, pid: &str, coll: Option<String>, tags: Vec<String>|
+            SyncResult { outcome: "error", product_id: Some(pid.to_string()), applied_collection: coll, applied_tags: tags, detail };
         let mut owned_tags = prev_tags.clone();
         let mut owned_coll = prev_coll.clone();
         let mut done: Vec<String> = Vec::new();
@@ -424,12 +456,12 @@ mod worker_entry {
             match r { Ok(d) => user_errors(&d, op).map_err(|e| match e { Fail::Refuse(m) | Fail::Retry(m) => m }), Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => Err(m) }
         };
         if !p.tags_add.is_empty() {
-            if let Err(m) = step(shopify(env, token, TAGS_ADD, json!({"id": pid, "tags": p.tags_add})).await, "tagsAdd") { return fail("error", m, Some(pid), owned_coll, owned_tags); }
+            if let Err(m) = step(shopify(env, token, TAGS_ADD, json!({"id": pid, "tags": p.tags_add})).await, "tagsAdd") { return fail(m, &pid, owned_coll, owned_tags); }
             owned_tags.extend(p.tags_add.iter().cloned());
             done.push(format!("added tags {}", p.tags_add.join(" | ")));
         }
         if !p.tags_remove.is_empty() {
-            if let Err(m) = step(shopify(env, token, TAGS_REMOVE, json!({"id": pid, "tags": p.tags_remove})).await, "tagsRemove") { return fail("error", m, Some(pid), owned_coll, owned_tags); }
+            if let Err(m) = step(shopify(env, token, TAGS_REMOVE, json!({"id": pid, "tags": p.tags_remove})).await, "tagsRemove") { return fail(m, &pid, owned_coll, owned_tags); }
             done.push(format!("removed tags {}", p.tags_remove.join(" | ")));
         }
         owned_tags = p.applied_tags.clone();
@@ -439,22 +471,22 @@ mod worker_entry {
                     let c = d.get("collectionByIdentifier").cloned().unwrap_or(Value::Null);
                     if c.get("hasProduct").and_then(|b| b.as_bool()) == Some(true) {
                         let (cid, src) = (c.get("id").and_then(|i| i.as_str()).unwrap_or(""), conditions_source(&c));
-                        let Some(src) = src else { return fail("error", format!("collection {old} has no conditions source"), Some(pid), owned_coll, owned_tags) };
+                        let Some(src) = src else { return fail(format!("collection {old} has no conditions source"), &pid, owned_coll, owned_tags) };
                         if let Err(m) = step(shopify(env, token, COLLECTION_UPDATE, json!({"c": selection_input(cid, &src, &pid, false)})).await, "collectionUpdate") {
-                            return fail("error", m, Some(pid), owned_coll, owned_tags);
+                            return fail(m, &pid, owned_coll, owned_tags);
                         }
                     }
                     owned_coll = None;
                     done.push(format!("removed from {old}"));
                 }
-                Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => return fail("error", m, Some(pid), owned_coll, owned_tags),
+                Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => return fail(m, &pid, owned_coll, owned_tags),
             }
         }
         if let Some(newc) = &p.add_to {
             let cid = desired_info.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string();
-            let Some(src) = conditions_source(&desired_info) else { return fail("error", format!("collection {newc} has no conditions source to add the product to"), Some(pid), owned_coll, owned_tags) };
+            let Some(src) = conditions_source(&desired_info) else { return fail(format!("collection {newc} has no conditions source to add the product to"), &pid, owned_coll, owned_tags) };
             if let Err(m) = step(shopify(env, token, COLLECTION_UPDATE, json!({"c": selection_input(&cid, &src, &pid, true)})).await, "collectionUpdate") {
-                return fail("error", m, Some(pid), owned_coll, owned_tags);
+                return fail(m, &pid, owned_coll, owned_tags);
             }
             done.push(format!("added to {newc}"));
         }
@@ -463,25 +495,116 @@ mod worker_entry {
         SyncResult { outcome: "synced", product_id: Some(pid), applied_collection: owned_coll, applied_tags: owned_tags, detail }
     }
 
+    async fn report(env: &Env, row: &Value, wid: &str, r: &SyncResult) -> Step<()> {
+        xano_post(env, "shopify_sync/result", &json!({
+            "webflow_id": wid, "outcome": r.outcome,
+            "seen_updated_at": row.get("updated_at").cloned().unwrap_or(json!(0)),
+            "shopify_product_id": r.product_id, "applied_collection": r.applied_collection.clone().unwrap_or_default(),
+            "applied_tags": r.applied_tags, "detail": r.detail.chars().take(1000).collect::<String>(),
+        })).await.map(|_| ())
+    }
+
+    // ---- Circuit breaker ----------------------------------------------------------------
+
+    const BREAKER_KEY: &str = "breaker:shopify_sync";
+
+    fn breaker_settings(env: &Env) -> crate::breaker::Breaker {
+        let get = |k: &str| env.var(k).ok().map(|v| v.to_string());
+        crate::breaker::Breaker::from_settings(get("SYNC_BREAKER_MAX_FAILURE_SHARE").as_deref(), get("SYNC_BREAKER_MIN_BATCH").as_deref())
+    }
+
+    async fn open_trip(env: &Env) -> Option<crate::breaker::Trip> {
+        let kv = env.kv("SHOPIFY_CACHE").ok()?;
+        let text = kv.get(BREAKER_KEY).text().await.ok()??;
+        serde_json::from_str(&text).ok()
+    }
+
+    /// Open the breaker: store the trip (no expiry: it stays open until reset) and record it in Xano.
+    async fn trip(env: &Env, phase: &str, failed: usize, total: usize, b: crate::breaker::Breaker, reasons: &[String]) -> Step<()> {
+        let t = crate::breaker::Trip { scope: "shopify_sync".into(), phase: phase.into(), failed, total, threshold: b.max_failure_share,
+            reasons: crate::breaker::sample_reasons(reasons, 5), tripped_at_ms: Date::now().as_millis() };
+        let kv = env.kv("SHOPIFY_CACHE").map_err(|e| Fail::Retry(e.to_string()))?;
+        kv.put(BREAKER_KEY, serde_json::to_string(&t).unwrap_or_default()).map_err(|e| Fail::Retry(e.to_string()))?
+            .execute().await.map_err(|e| Fail::Retry(e.to_string()))?;
+        console_error!("shopify sync breaker TRIPPED in {phase}: {failed} of {total} failed (threshold {})", b.max_failure_share);
+        xano_post(env, "shopify_sync/breaker", &json!({"event": "tripped", "phase": phase, "failed": failed, "total": total,
+            "threshold": b.max_failure_share, "reasons": t.reasons})).await.map(|_| ())
+    }
+
     async fn run_sync(env: &Env) -> Step<u32> {
+        if let Some(t) = open_trip(env).await {
+            console_error!("shopify sync skipped: breaker open since {} ({} of {} failed in {}); reset with POST /breaker/reset", t.tripped_at_ms, t.failed, t.total, t.phase);
+            return Ok(0);
+        }
         let pending = xano_post(env, "shopify_sync/pending", &json!({"limit": 25})).await?;
         let rows: Vec<Value> = pending.get("items").and_then(|i| i.as_array()).cloned()
             .or_else(|| pending.as_array().cloned()).unwrap_or_default();
         if rows.is_empty() { return Ok(0); }
         let token = shopify_token(env).await?;
-        let mut n = 0;
+        let b = breaker_settings(env);
+
+        // Phase 1, read-only: prepare every item. Nothing is written yet.
+        let mut prepared: Vec<(&Value, String, Prep)> = Vec::new();
         for row in &rows {
             let Some(wid) = row.get("webflow_id").and_then(|w| w.as_str()) else { continue };
-            let r = sync_one(env, &token, row).await;
-            xano_post(env, "shopify_sync/result", &json!({
-                "webflow_id": wid, "outcome": r.outcome,
-                "seen_updated_at": row.get("updated_at").cloned().unwrap_or(json!(0)),
-                "shopify_product_id": r.product_id, "applied_collection": r.applied_collection.unwrap_or_default(),
-                "applied_tags": r.applied_tags, "detail": r.detail.chars().take(1000).collect::<String>(),
-            })).await?;
+            prepared.push((row, wid.to_string(), prepare_one(env, &token, row).await));
+        }
+        let total = prepared.len();
+        let reasons: Vec<String> = prepared.iter().filter_map(|(_, _, p)| match p { Prep::Done(r) if r.outcome != "synced" => Some(r.detail.clone()), _ => None }).collect();
+        if b.trips(reasons.len(), total) {
+            // Send nothing: every item stays pending, the breaker stays open until reset.
+            trip(env, "prepare", reasons.len(), total, b, &reasons).await?;
+            return Ok(0);
+        }
+
+        // Phase 2: report the ones decided without writes, apply the rest; stop if failures pass the threshold.
+        let mut failed = prepared.iter().filter(|(_, _, p)| p.failed()).count();
+        let mut failures = reasons;
+        let mut n = 0;
+        for (row, wid, p) in prepared {
+            let r = match p {
+                Prep::Done(r) => r,
+                Prep::Ready(ready) => {
+                    if b.trips(failed, total) {
+                        trip(env, "apply", failed, total, b, &failures).await?;
+                        return Ok(n); // the rest stay pending; what was written is already recorded
+                    }
+                    let r = apply_one(env, &token, ready).await;
+                    if r.outcome != "synced" { failed += 1; failures.push(r.detail.clone()); }
+                    r
+                }
+            };
+            report(env, row, &wid, &r).await?;
             n += 1;
         }
         Ok(n)
+    }
+
+    /// Bearer ADMIN_TOKEN (at least 32 characters), compared as SHA-256 digests.
+    fn admin_ok(req: &Request, env: &Env) -> Result<bool> {
+        use sha2::{Digest, Sha256};
+        let given = req.headers().get("authorization")?.unwrap_or_default();
+        let given = given.strip_prefix("Bearer ").unwrap_or("").to_string();
+        let expected = env.secret("ADMIN_TOKEN")?.to_string();
+        Ok(expected.len() >= 32 && Sha256::digest(given.as_bytes()) == Sha256::digest(expected.as_bytes()))
+    }
+
+    /// GET /breaker: is the sync stopped, and why. POST /breaker/reset: close it after a person has looked.
+    async fn breaker_route(req: &Request, env: &Env) -> Result<Response> {
+        if !admin_ok(req, env)? { return Response::error("unauthorized", 401); }
+        if req.method() == Method::Get {
+            return match open_trip(env).await {
+                Some(t) => Response::from_json(&json!({"open": true, "trip": t})),
+                None => Response::from_json(&json!({"open": false})),
+            };
+        }
+        let was = open_trip(env).await;
+        env.kv("SHOPIFY_CACHE")?.delete(BREAKER_KEY).await?;
+        if let Some(t) = &was {
+            let _ = xano_post(env, "shopify_sync/breaker", &json!({"event": "reset", "phase": t.phase, "failed": t.failed, "total": t.total,
+                "threshold": t.threshold, "reasons": t.reasons})).await;
+        }
+        Response::from_json(&json!({"open": false, "was_open": was.is_some()}))
     }
 
     // ---- Barcode audit ------------------------------------------------------------------
@@ -529,13 +652,7 @@ mod worker_entry {
 
     /// POST /audit with Authorization: Bearer <ADMIN_TOKEN>: run the barcode audit now.
     async fn audit_on_demand(req: &Request, env: &Env) -> Result<Response> {
-        use sha2::{Digest, Sha256};
-        let given = req.headers().get("authorization")?.unwrap_or_default();
-        let given = given.strip_prefix("Bearer ").unwrap_or("");
-        let expected = env.secret("ADMIN_TOKEN")?.to_string();
-        if expected.len() < 32 || Sha256::digest(given.as_bytes()) != Sha256::digest(expected.as_bytes()) {
-            return Response::error("unauthorized", 401);
-        }
+        if !admin_ok(req, env)? { return Response::error("unauthorized", 401); }
         match run_audit(env).await {
             Ok(summary) => Response::from_json(&summary),
             Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => Response::error(m, 502),
