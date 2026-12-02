@@ -1,4 +1,4 @@
-# Publishing rules: onboarding form → Webflow → Rust Worker → Xano
+# Publishing rules: onboarding form → Webflow → Rust Worker → Xano → Shopify
 
 Every check a product passes between the onboarding form, **Publish** in Webflow, and a row in Xano. Each field rule runs in the Rust Worker when the JSON is parsed, and again in Xano before anything is stored. A value that breaks a rule is **rejected, never corrected**: no lowercasing, trimming or guessing on the way in. The changes made on purpose are GS1's rule (a valid 8-, 12- or 13-digit GTIN is padded to 14 digits with leading zeros) and turning a form's plain-text description into paragraphs.
 
@@ -123,7 +123,7 @@ On publish, the Worker reads the referenced category (`GET .../items/{id}/live`)
 | `shopify_tags` | The product **tags** |
 | `category`, `tags` | The Webflow side of the join (id, slug, name), kept for the record |
 
-The Worker stores the join keys; it doesn't write to Shopify. Syncing them to Shopify (find the variant by barcode, add the product to the collection by handle, set the tags) is a separate step that reads `webflow_items`.
+Every stored publish or unpublish marks the row `pending`; the Shopify sync (section 11) applies the keys.
 
 ## 4. JSON-LD
 
@@ -193,15 +193,76 @@ Create every webhook through the API (`POST /v2/sites/{site_id}/webhooks`); dash
 - **Form uploads:** what Webflow sends for a file-upload input (expected: the file's URL) and which host it's on. Submit the form once and check the refusal reason or the draft before relying on it; add the host to `IMAGE_HOSTS` if needed.
 - **Form values as numbers:** Webflow's own example shows a number for a phone field. A GTIN arriving as a number is refused, never guessed; if every submission is refused with `gtin: must be text`, the input isn't a Text input.
 - **Live Webflow:** the routes were tested with signed test webhooks against the live Xano endpoint, not yet against a live Webflow site, so creating the draft and reading the live item, category and tags haven't run against Webflow's API.
-- **Shopify:** the join keys are stored, not written to Shopify (see section 3).
+- **Shopify:** the sync and the audit were tested with unit tests, the live Xano endpoints and the Worker run locally; not yet against a live store with real client credentials. Run the audit first (it only reads).
 - **Uniqueness and GS1:** whether a GTIN or slug is unique across items, or registered with GS1.
 - **Images inside rich text** are refused (`<img>` isn't allowed); use the hero and more-images fields.
 - **Ordering:** an older retried event can arrive after a newer one. `webflow_events` keeps both; compare `last_published`.
 
+## 11. Shopify sync: applying the join keys
+
+Every 5 minutes the Worker asks Xano for up to 25 `pending` items and, for each one:
+
+1. **Finds the product by GTIN.** It searches the variant barcodes for the GTIN-14 and its shorter forms (GTIN-13, UPC-A, GTIN-8, when the dropped digits are zeros) and keeps only variants whose barcode really is that GTIN. No match is `not_found`; the same GTIN on two products is an `error` (the join is ambiguous; the audit lists it as `duplicate`).
+2. **Reads what is there now:** the product's tags, and whether it is already in the category's collection.
+3. **Applies only the difference**, and only ever removes what the sync added itself:
+
+| Join key | Applied with | Owned by the sync |
+|---|---|---|
+| `shopify_tags` | `tagsAdd`, `tagsRemove` | Only tags that weren't on the product before. A tag from SAP or JDA that matches is left alone and never removed |
+| `shopify_collection` | `collectionUpdate` → `sourcesToUpdate` → `inclusion.selectionsToAdd` / `selectionsToRemove` on the collection's first conditions source | Only if the product wasn't already in the collection |
+
+4. **Reports back** to Xano (`shopify_sync/result`): the product id, the tags and collection the sync now owns, and what it did. Xano logs `shopify_synced` or `shopify_failed` in `webflow_events`.
+
+| Case | What happens |
+|---|---|
+| Category changed | Removed from the old collection (if the sync added it), added to the new one |
+| Item unpublished in Webflow | The sync's own tags and collection membership are removed; everything else on the product stays |
+| Webflow changed the item while the sync ran | Xano keeps it `pending` (the result's `seen_updated_at` no longer matches) and the next run applies the new keys |
+| A step fails half-way | Whatever was applied is recorded as owned, so a retry neither duplicates nor orphans it |
+| Xano or Shopify unavailable | Logged; nothing is marked; the next run retries |
+
+**Shopify access:** a Dev Dashboard app in your organization with `read_products` and `write_products`, authenticated with the **client credentials grant**. Tokens last 24 hours and are cached in KV until five minutes before they expire, so the Worker holds no permanent Admin token. (Shopify's expiring-token mandate covers public apps: migrate by 1 January 2027, and non-expiring tokens get 403 from 1 April 2027. Custom and merchant-created apps are outside it, but short-lived tokens are the safer habit anyway.) The sync uses Admin API `2026-10`: variant barcodes are read through `barcodes` (the single `barcode` field is deprecated), and collection membership goes through sources (`collectionAddProducts` is gone).
+
+## 12. Barcode audit: what needs cleaning before Amazon, Google or UCP
+
+Daily at 06:00 UTC, or on demand with `POST /audit` and `Authorization: Bearer <ADMIN_TOKEN>`, the Worker reads every variant in the store and writes a run summary to `gtin_audit_runs` and one row per problem to `gtin_audit`. **It only reads Shopify. It never changes a barcode and never makes one up.**
+
+A variant passes if one of its barcodes passes. Otherwise it gets the first issue found:
+
+| Issue | Means | Typical cause |
+|---|---|---|
+| `missing` | No barcode | Never had one. For own-brand or custom items without a GTIN, use Google Merchant's `identifier_exists = no` and Amazon's GTIN exemption |
+| `sku_in_barcode` | The barcode is the SKU, or a number built from it (the SKU's leading 5+ digits inside it) | An ERP or WMS item number (SAP material, JDA item) loaded into the barcode field. Checked **first**, because a 7-digit SKU passes the GTIN-8 check digit about one time in ten once a zero is added, and would otherwise look like a GTIN that lost its leading zero |
+| `scientific_notation` | `1.23457E+11` | A CSV opened in a spreadsheet: the digits are gone. Re-export from the source with the column as text |
+| `not_digits` | Letters, spaces or hyphens | Typed by hand or copied from print |
+| `leading_zero_lost` | 7, 11, 12 or 13 digits that are valid once zeros are added back | Stored as a number (SAP, JDA or CSV). The suggestion shows the likely value; confirm it against the source |
+| `wrong_length` | Not 8, 12, 13 or 14 digits | Truncated, an internal code, or made up |
+| `bad_check_digit` | The last digit doesn't match | Mistyped or made up |
+| `placeholder` | All one digit, or a counting run (123456789…) | Filler to get past a required field |
+| `restricted_prefix` | UPC number system 2, 4 or 5; EAN 2xx, 98 or 99 | In-store, internal or coupon ranges: **generated inside an ERP or WMS**. Not accepted by Amazon or Google Merchant |
+| `not_company_prefix` | Valid, but not under your GS1 company prefix (set `GS1_COMPANY_PREFIXES`) | Another brand's product (fine if it is), or a made-up number |
+| `duplicate` | The same GTIN on more than one product | Copy-paste in a CSV, or numbers assigned twice |
+
+**Made-up numbers can pass the check digit.** If barcodes were generated and inserted (for example into JDA through a CSV), many will look valid. The audit catches them by `sku_in_barcode` (numbers built from the item number), range (`restricted_prefix`), pattern (`placeholder`), duplicates, and your company prefix; the last is the strongest check, so set `GS1_COMPANY_PREFIXES`. Only GS1 can confirm a GTIN is licensed (Verified by GS1). The fix is never to generate new numbers: license GTINs from GS1 for your own products, get the real ones from suppliers for theirs, and mark products that have none as such.
+
 ## 10. Changing a rule
 
-1. Change the Rust type (`src/fields.rs`, `src/gtin.rs`, `src/content.rs`, `src/joins.rs` or `src/form.rs`) and its test in `tests/`.
+1. Change the Rust type (`src/fields.rs`, `src/gtin.rs`, `src/content.rs`, `src/joins.rs`, `src/form.rs`, `src/shopify.rs` or `src/audit.rs`) and its test in `tests/`.
 2. Make the same change in the Xano endpoint, so the two never disagree.
 3. Update the onboarding form's attributes or script (Gate 1), so the form doesn't accept what the Worker refuses.
 4. Run `cargo test`, and test the Xano endpoint with one passing and one failing value.
 5. Update this file.
+
+## 13. First real run: dropship-ysl, 2 December 2026
+
+Read-only audit of a store migrated from SAP, with barcodes loaded through a JDA CSV:
+
+| | Variants |
+|---|---|
+| Checked | 4,545 |
+| `missing` | 3,264 |
+| `sku_in_barcode` (the SAP/JDA item number, or a number built from it, e.g. `0015518311` from SKU `1551831_DELILAH_MOSS`, shared by three colour variants) | 1,241 |
+| `wrong_length` | 1 |
+| **Usable GTINs** | **39**, all under one GS1 company prefix (`0810056`) |
+
+Before the `sku_in_barcode` check existed, 112 of those SKUs were reported as `leading_zero_lost` with a suggested GTIN; that check now runs first. Most missing barcodes are on third-party brands, whose real GTINs come from the supplier.

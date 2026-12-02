@@ -1,8 +1,10 @@
+pub mod audit;
 pub mod content;
 pub mod fields;
 pub mod form;
 pub mod gtin;
 pub mod joins;
+pub mod shopify;
 pub mod webhook;
 
 #[cfg(target_arch = "wasm32")]
@@ -21,6 +23,9 @@ mod worker_entry {
 
     #[event(fetch)]
     async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
+        if req.method() == Method::Post && req.path() == "/audit" {
+            return audit_on_demand(&req, &env).await;
+        }
         if req.method() != Method::Post || req.path() != "/webflow" {
             return Response::error("not found", 404);
         }
@@ -263,6 +268,279 @@ mod worker_entry {
         match status_for_xano(xano) {
             200 => Response::ok(format!("{kind}: stored")),
             code => Response::error(format!("{kind}: xano {xano}: {text}"), code),
+        }
+    }
+
+    // ---- Shopify: client-credentials token, GraphQL --------------------------------------
+
+    fn xano_url(env: &Env, path: &str) -> Step<String> {
+        let items = var(env, "XANO_ITEMS_URL")?;
+        Ok(format!("{}/{path}", items.trim_end_matches("/webflow_items")))
+    }
+
+    async fn xano_post(env: &Env, path: &str, body: &Value) -> Step<Value> {
+        let headers = Headers::new();
+        let set = |k: &str, v: &str| headers.set(k, v).map_err(|e| Fail::Retry(e.to_string()));
+        set("content-type", "application/json")?;
+        set("authorization", &format!("Bearer {}", env.secret("XANO_API_KEY").map_err(|e| Fail::Retry(e.to_string()))?))?;
+        let req = Request::new_with_init(&xano_url(env, path)?, RequestInit::new().with_method(Method::Post)
+            .with_headers(headers).with_body(Some(body.to_string().into()))).map_err(|e| Fail::Retry(e.to_string()))?;
+        let mut res = Fetch::Request(req).send().await.map_err(|e| Fail::Retry(format!("xano unreachable: {e}")))?;
+        let st = res.status_code();
+        let text = res.text().await.unwrap_or_default();
+        if !(200..300).contains(&st) { return Err(Fail::Retry(format!("xano {path} {st}: {}", text.chars().take(200).collect::<String>()))); }
+        serde_json::from_str(&text).map_err(|e| Fail::Retry(format!("xano {path}: {e}")))
+    }
+
+    /// A client-credentials access token (24 hours for a store in your organization),
+    /// cached in KV until five minutes before it expires. No permanent Admin token.
+    async fn shopify_token(env: &Env) -> Step<String> {
+        let kv = env.kv("SHOPIFY_CACHE").map_err(|e| Fail::Retry(e.to_string()))?;
+        if let Ok(Some(t)) = kv.get("shopify:token").text().await { return Ok(t); }
+        let shop = var(env, "SHOPIFY_SHOP")?;
+        let id = env.secret("SHOPIFY_CLIENT_ID").map_err(|e| Fail::Retry(e.to_string()))?.to_string();
+        let secret = env.secret("SHOPIFY_CLIENT_SECRET").map_err(|e| Fail::Retry(e.to_string()))?.to_string();
+        let form = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("grant_type", "client_credentials").append_pair("client_id", &id).append_pair("client_secret", &secret).finish();
+        let headers = Headers::new();
+        headers.set("content-type", "application/x-www-form-urlencoded").map_err(|e| Fail::Retry(e.to_string()))?;
+        let req = Request::new_with_init(&format!("https://{shop}/admin/oauth/access_token"),
+            RequestInit::new().with_method(Method::Post).with_headers(headers).with_body(Some(form.into())))
+            .map_err(|e| Fail::Retry(e.to_string()))?;
+        let mut res = Fetch::Request(req).send().await.map_err(|e| Fail::Retry(format!("shopify token: {e}")))?;
+        let st = res.status_code();
+        let text = res.text().await.unwrap_or_default();
+        if !(200..300).contains(&st) { return Err(Fail::Retry(format!("shopify token {st}"))); }
+        let v: Value = serde_json::from_str(&text).map_err(|e| Fail::Retry(format!("shopify token: {e}")))?;
+        let token = v.get("access_token").and_then(|t| t.as_str()).ok_or_else(|| Fail::Retry("shopify token: no access_token".into()))?.to_string();
+        let ttl = v.get("expires_in").and_then(|e| e.as_u64()).unwrap_or(3600).saturating_sub(300).max(60);
+        if let Ok(put) = kv.put("shopify:token", &token) { let _ = put.expiration_ttl(ttl).execute().await; }
+        Ok(token)
+    }
+
+    async fn shopify(env: &Env, token: &str, query: &str, variables: Value) -> Step<Value> {
+        let shop = var(env, "SHOPIFY_SHOP")?;
+        let headers = Headers::new();
+        let set = |k: &str, v: &str| headers.set(k, v).map_err(|e| Fail::Retry(e.to_string()));
+        set("content-type", "application/json")?;
+        set("x-shopify-access-token", token)?;
+        let body = json!({"query": query, "variables": variables}).to_string();
+        let req = Request::new_with_init(&format!("https://{shop}/admin/api/{}/graphql.json", crate::shopify::API_VERSION),
+            RequestInit::new().with_method(Method::Post).with_headers(headers).with_body(Some(body.into())))
+            .map_err(|e| Fail::Retry(e.to_string()))?;
+        let mut res = Fetch::Request(req).send().await.map_err(|e| Fail::Retry(format!("shopify unreachable: {e}")))?;
+        let st = res.status_code();
+        let text = res.text().await.unwrap_or_default();
+        if st == 401 {
+            if let Ok(kv) = env.kv("SHOPIFY_CACHE") { let _ = kv.delete("shopify:token").await; }
+            return Err(Fail::Retry("shopify 401: token refused".into()));
+        }
+        if !(200..300).contains(&st) { return Err(Fail::Retry(format!("shopify {st}"))); }
+        let v: Value = serde_json::from_str(&text).map_err(|e| Fail::Retry(format!("shopify: {e}")))?;
+        if let Some(errs) = v.get("errors") { return Err(Fail::Retry(format!("shopify errors: {}", errs.to_string().chars().take(300).collect::<String>()))); }
+        Ok(v.get("data").cloned().unwrap_or(Value::Null))
+    }
+
+    fn user_errors(data: &Value, op: &str) -> Step<()> {
+        let errs = data.pointer(&format!("/{op}/userErrors")).and_then(|e| e.as_array()).cloned().unwrap_or_default();
+        if errs.is_empty() { Ok(()) } else { Err(Fail::Refuse(format!("{op}: {}", Value::Array(errs)))) }
+    }
+
+    // ---- Sync: apply the join keys -------------------------------------------------------
+
+    struct SyncResult { outcome: &'static str, product_id: Option<String>, applied_collection: Option<String>, applied_tags: Vec<String>, detail: String }
+
+    fn strings(v: Option<&Value>) -> Vec<String> {
+        v.and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    }
+
+    async fn sync_one(env: &Env, token: &str, row: &Value) -> SyncResult {
+        use crate::joins::{ShopifyHandle, TagName};
+        use crate::shopify::*;
+        let prev_tags = strings(row.get("shopify_applied_tags"));
+        let prev_coll = row.get("shopify_applied_collection").and_then(|c| c.as_str()).filter(|c| !c.is_empty()).map(str::to_string);
+        let fail = |outcome: &'static str, detail: String, pid: Option<String>, coll: Option<String>, tags: Vec<String>|
+            SyncResult { outcome, product_id: pid, applied_collection: coll, applied_tags: tags, detail };
+        let published = row.get("status").and_then(|s| s.as_str()) == Some("published");
+
+        // Re-check the join keys read back from Xano with the same types.
+        let desired_tags: Vec<String> = match strings(row.get("shopify_tags")).into_iter().map(TagName::try_from).collect::<std::result::Result<Vec<_>, _>>() {
+            Ok(t) => t.into_iter().map(String::from).collect(),
+            Err(e) => return fail("error", e, None, prev_coll, prev_tags),
+        };
+        let desired_coll = match row.get("shopify_collection").and_then(|c| c.as_str()).filter(|c| !c.is_empty()) {
+            Some(h) => match ShopifyHandle::try_from(h.to_string()) { Ok(h) => Some(String::from(h)), Err(e) => return fail("error", e, None, prev_coll, prev_tags) },
+            None => None,
+        };
+
+        // 1. The product, by the GTIN barcode join (or the one found before, when unpublishing).
+        let known = row.get("shopify_product_id").and_then(|p| p.as_str()).filter(|p| !p.is_empty()).map(str::to_string);
+        let pid = if published {
+            let gtin = match row.get("gtin").and_then(|g| g.as_str()).map(|g| crate::gtin::Gtin14::try_from(g.to_string())) {
+                Some(Ok(g)) => String::from(g),
+                _ => return fail("error", "gtin: not a valid GTIN-14".into(), known, prev_coll, prev_tags),
+            };
+            let data = match shopify(env, token, FIND_BY_BARCODE, json!({"q": barcode_search(&gtin)})).await {
+                Ok(d) => d, Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => return fail("error", m, known, prev_coll, prev_tags),
+            };
+            match match_product(data.pointer("/productVariants/nodes").unwrap_or(&Value::Null), &gtin) {
+                Ok(Some(p)) => p,
+                Ok(None) => return fail("not_found", format!("no Shopify variant has barcode {gtin} (searched {})", barcode_candidates(&gtin).join(", ")), known, prev_coll, prev_tags),
+                Err(e) => return fail("error", e, known, prev_coll, prev_tags),
+            }
+        } else {
+            match known { Some(p) => p, None => return fail("synced", "unpublished; nothing was applied in Shopify".into(), None, None, vec![]) }
+        };
+
+        // 2. What is there now.
+        let current_tags = match shopify(env, token, PRODUCT_TAGS, json!({"id": pid})).await {
+            Ok(d) if d.get("product").map(|p| !p.is_null()).unwrap_or(false) => strings(d.pointer("/product/tags")),
+            Ok(_) => return fail("not_found", format!("{pid} no longer exists in Shopify"), None, prev_coll, prev_tags),
+            Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => return fail("error", m, Some(pid), prev_coll, prev_tags),
+        };
+        let want_coll = if published { desired_coll.clone() } else { None };
+        let mut desired_info = Value::Null;
+        if let Some(h) = &want_coll {
+            match shopify(env, token, COLLECTION, json!({"h": h, "p": pid})).await {
+                Ok(d) => desired_info = d.get("collectionByIdentifier").cloned().unwrap_or(Value::Null),
+                Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => return fail("error", m, Some(pid), prev_coll, prev_tags),
+            }
+            if desired_info.is_null() { return fail("error", format!("no Shopify collection with handle {h}"), Some(pid), prev_coll, prev_tags); }
+        }
+        let in_desired = desired_info.get("hasProduct").and_then(|b| b.as_bool()).unwrap_or(false);
+
+        // 3. Plan, then apply step by step, keeping track of what the sync owns.
+        let p = plan(&Want { published, tags: &desired_tags, collection: want_coll.as_deref() },
+                     &Have { current_tags: &current_tags, in_desired_collection: in_desired, prev_applied_tags: &prev_tags, prev_applied_collection: prev_coll.as_deref() });
+        let mut owned_tags = prev_tags.clone();
+        let mut owned_coll = prev_coll.clone();
+        let mut done: Vec<String> = Vec::new();
+        let step = |r: Step<Value>, op: &str| -> std::result::Result<(), String> {
+            match r { Ok(d) => user_errors(&d, op).map_err(|e| match e { Fail::Refuse(m) | Fail::Retry(m) => m }), Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => Err(m) }
+        };
+        if !p.tags_add.is_empty() {
+            if let Err(m) = step(shopify(env, token, TAGS_ADD, json!({"id": pid, "tags": p.tags_add})).await, "tagsAdd") { return fail("error", m, Some(pid), owned_coll, owned_tags); }
+            owned_tags.extend(p.tags_add.iter().cloned());
+            done.push(format!("added tags {}", p.tags_add.join(" | ")));
+        }
+        if !p.tags_remove.is_empty() {
+            if let Err(m) = step(shopify(env, token, TAGS_REMOVE, json!({"id": pid, "tags": p.tags_remove})).await, "tagsRemove") { return fail("error", m, Some(pid), owned_coll, owned_tags); }
+            done.push(format!("removed tags {}", p.tags_remove.join(" | ")));
+        }
+        owned_tags = p.applied_tags.clone();
+        if let Some(old) = &p.remove_from {
+            match shopify(env, token, COLLECTION, json!({"h": old, "p": pid})).await {
+                Ok(d) => {
+                    let c = d.get("collectionByIdentifier").cloned().unwrap_or(Value::Null);
+                    if c.get("hasProduct").and_then(|b| b.as_bool()) == Some(true) {
+                        let (cid, src) = (c.get("id").and_then(|i| i.as_str()).unwrap_or(""), conditions_source(&c));
+                        let Some(src) = src else { return fail("error", format!("collection {old} has no conditions source"), Some(pid), owned_coll, owned_tags) };
+                        if let Err(m) = step(shopify(env, token, COLLECTION_UPDATE, json!({"c": selection_input(cid, &src, &pid, false)})).await, "collectionUpdate") {
+                            return fail("error", m, Some(pid), owned_coll, owned_tags);
+                        }
+                    }
+                    owned_coll = None;
+                    done.push(format!("removed from {old}"));
+                }
+                Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => return fail("error", m, Some(pid), owned_coll, owned_tags),
+            }
+        }
+        if let Some(newc) = &p.add_to {
+            let cid = desired_info.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string();
+            let Some(src) = conditions_source(&desired_info) else { return fail("error", format!("collection {newc} has no conditions source to add the product to"), Some(pid), owned_coll, owned_tags) };
+            if let Err(m) = step(shopify(env, token, COLLECTION_UPDATE, json!({"c": selection_input(&cid, &src, &pid, true)})).await, "collectionUpdate") {
+                return fail("error", m, Some(pid), owned_coll, owned_tags);
+            }
+            done.push(format!("added to {newc}"));
+        }
+        owned_coll = p.applied_collection.clone();
+        let detail = if done.is_empty() { "already up to date".to_string() } else { done.join("; ") };
+        SyncResult { outcome: "synced", product_id: Some(pid), applied_collection: owned_coll, applied_tags: owned_tags, detail }
+    }
+
+    async fn run_sync(env: &Env) -> Step<u32> {
+        let pending = xano_post(env, "shopify_sync/pending", &json!({"limit": 25})).await?;
+        let rows: Vec<Value> = pending.get("items").and_then(|i| i.as_array()).cloned()
+            .or_else(|| pending.as_array().cloned()).unwrap_or_default();
+        if rows.is_empty() { return Ok(0); }
+        let token = shopify_token(env).await?;
+        let mut n = 0;
+        for row in &rows {
+            let Some(wid) = row.get("webflow_id").and_then(|w| w.as_str()) else { continue };
+            let r = sync_one(env, &token, row).await;
+            xano_post(env, "shopify_sync/result", &json!({
+                "webflow_id": wid, "outcome": r.outcome,
+                "seen_updated_at": row.get("updated_at").cloned().unwrap_or(json!(0)),
+                "shopify_product_id": r.product_id, "applied_collection": r.applied_collection.unwrap_or_default(),
+                "applied_tags": r.applied_tags, "detail": r.detail.chars().take(1000).collect::<String>(),
+            })).await?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    // ---- Barcode audit ------------------------------------------------------------------
+
+    async fn run_audit(env: &Env) -> Step<Value> {
+        use crate::audit::{audit, VariantRow};
+        let token = shopify_token(env).await?;
+        let mut rows = Vec::new();
+        let mut after: Option<String> = None;
+        for _ in 0..200 {
+            let data = shopify(env, &token, crate::shopify::AUDIT_PAGE, json!({"after": after})).await?;
+            let page = data.get("productVariants").cloned().unwrap_or(Value::Null);
+            for v in page.get("nodes").and_then(|n| n.as_array()).cloned().unwrap_or_default() {
+                let s = |p: &str| v.pointer(p).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let vt = s("/title");
+                let title = if vt.is_empty() || vt == "Default Title" { s("/product/title") } else { format!("{} / {vt}", s("/product/title")) };
+                rows.push(VariantRow { product_id: s("/product/id"), variant_id: s("/id"), sku: s("/sku"), title,
+                    barcodes: v.pointer("/barcodes/nodes").and_then(|n| n.as_array()).map(|a| a.iter()
+                        .filter_map(|b| b.get("value").and_then(|x| x.as_str()).map(str::to_string)).collect()).unwrap_or_default() });
+            }
+            let next = page.pointer("/pageInfo/hasNextPage").and_then(|b| b.as_bool()).unwrap_or(false);
+            after = page.pointer("/pageInfo/endCursor").and_then(|c| c.as_str()).map(str::to_string);
+            if !next { break; }
+        }
+        let prefixes: Vec<String> = env.var("GS1_COMPANY_PREFIXES").map(|v| v.to_string()).unwrap_or_default()
+            .split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
+        let (problems, by_issue) = audit(&rows, &prefixes);
+        let run_id = format!("audit-{}", Date::now().as_millis());
+        let shop = var(env, "SHOPIFY_SHOP")?;
+        let chunks: Vec<&[crate::audit::Problem]> = if problems.is_empty() { vec![&[]] } else { problems.chunks(500).collect() };
+        for (i, chunk) in chunks.iter().enumerate() {
+            xano_post(env, "gtin_audit/report", &json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(),
+                "problems": chunk, "by_issue": by_issue, "first_batch": i == 0})).await?;
+        }
+        Ok(json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(), "problems": problems.len(), "by_issue": by_issue}))
+    }
+
+    /// POST /audit with Authorization: Bearer <ADMIN_TOKEN>: run the barcode audit now.
+    async fn audit_on_demand(req: &Request, env: &Env) -> Result<Response> {
+        use sha2::{Digest, Sha256};
+        let given = req.headers().get("authorization")?.unwrap_or_default();
+        let given = given.strip_prefix("Bearer ").unwrap_or("");
+        let expected = env.secret("ADMIN_TOKEN")?.to_string();
+        if expected.len() < 32 || Sha256::digest(given.as_bytes()) != Sha256::digest(expected.as_bytes()) {
+            return Response::error("unauthorized", 401);
+        }
+        match run_audit(env).await {
+            Ok(summary) => Response::from_json(&summary),
+            Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => Response::error(m, 502),
+        }
+    }
+
+    #[event(scheduled)]
+    async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+        if event.cron() == "0 6 * * *" {
+            match run_audit(&env).await {
+                Ok(s) => console_log!("gtin audit: {s}"),
+                Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => console_error!("gtin audit failed: {m}"),
+            }
+        } else {
+            match run_sync(&env).await {
+                Ok(n) => console_log!("shopify sync: {n} items"),
+                Err(Fail::Retry(m)) | Err(Fail::Refuse(m)) => console_error!("shopify sync failed: {m}"),
+            }
         }
     }
 }
