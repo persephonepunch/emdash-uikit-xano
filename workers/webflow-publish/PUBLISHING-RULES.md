@@ -31,7 +31,10 @@ Name the form **Onboarding** (or set `ONBOARDING_FORM_NAME`). Each input's **Nam
 |---|---|---|
 | `name` | Text | `required`, `minlength="1"`, `maxlength="256"` |
 | `slug` | Text | `required`, `maxlength="256"`, `pattern="[a-z0-9]+(-[a-z0-9]+)*"`, `title="Lowercase letters, digits and single hyphens, e.g. blue-mug-12oz"` |
-| `gtin` | **Text, never Number** | `required`, `inputmode="numeric"`, `autocomplete="off"`, `pattern="[0-9]{8}\|[0-9]{12,14}"`, `title="8, 12, 13 or 14 digits, as printed under the barcode"`, `data-gtin` |
+| `gtin` | **Text, never Number** | `inputmode="numeric"`, `autocomplete="off"`, `pattern="[0-9]{8}\|[0-9]{12,14}"`, `title="8, 12, 13 or 14 digits, as printed under the barcode"`, `data-gtin` |
+| `gtin_exemption` | Select | Options: empty ("Has a GTIN"), `made_to_order`, `one_of_a_kind`. Fill in **either** `gtin` **or** this, never both |
+| `mpn` | Text | `maxlength="70"`; the maker's model or part number |
+| `brand` | Text | `maxlength="70"`; required when `mpn` is set |
 | `description` | Textarea | `maxlength="5000"` (plain text; blank lines become paragraphs) |
 | `hero_image` | File upload | `required`, `accept="image/jpeg,image/png,image/webp"` |
 | `hero_alt` | Text | `required`, `maxlength="250"`, `title="Describe the image for someone who can't see it"` |
@@ -84,7 +87,10 @@ Tested: `gtinOk` gives the expected answer for 9 values, and the `pattern` value
 | `id` → `webflow_id` | 24 lowercase hex characters | `WebflowId` | `webflow_id: must be 24 lowercase hex characters` |
 | `name` | 1 to 256 characters (not bytes), not only spaces, no control characters | `Name` | `name: 1 to 256 characters, no control characters` |
 | `slug` | `^[a-z0-9]+(-[a-z0-9]+)*$`, 1 to 256 characters; not lowercased | `Slug` | `slug: lowercase letters, digits and single hyphens, 1 to 256 characters` |
-| `gtin` | Text, never a number. Worker: 8, 12, 13 or 14 digits, padded to 14, check digit. Xano: exactly 14 digits plus the check digit | `Gtin14` | `gtin: must be 14 digits as text` / `gtin: check digit does not match` |
+| `gtin` | A GTIN, **or empty with `gtin-exemption`**. Text, never a number. Worker: 8, 12, 13 or 14 digits, padded to 14, check digit. Xano: exactly 14 digits plus the check digit | `Option<Gtin14>` | `gtin: must be 14 digits as text` / `gtin: check digit does not match` |
+| `gtin-exemption` | Why there is no GTIN: `made_to_order` or `one_of_a_kind`. Set exactly when `gtin` is empty: **a GTIN or an exemption, never both, never neither** | `Option<GtinExemption>` | `gtin: required, or set gtin-exemption ...` / `gtin and gtin-exemption are both set ...` |
+| `mpn` | Optional manufacturer part number, 1 to 70 characters (Google Merchant's limit). Only unique within its brand, so it needs `brand` | `Option<Mpn>` | `mpn: 1 to 70 characters ...` / `brand: required with an mpn` |
+| `brand` | Optional, 1 to 70 characters: the name the product is **sold under** (not necessarily the supplier) | `Option<Brand>` | `brand: 1 to 70 characters ...` |
 | `lastPublished` → `last_published` | Empty, or ISO 8601 with a time zone | `Option<Timestamp>` | `last_published: ISO 8601 with a time zone` |
 | `hero-image` → `hero_image` | **Required.** `{url, alt}`: https URL with a host, at most 2048 characters, no user or password in it, host in `IMAGE_HOSTS`; alt 1 to 250 characters, not only spaces, no control characters | `ImageRef` | `image url: ...` / `image url: host X is not allowed` / `alt: required, 1 to 250 characters, no control characters` |
 | `more-images` → `more_images` | Optional, at most 25 (Webflow's multi-image limit), each with the same rules as the hero, **alt required on each** | `Vec<ImageRef>` | `more_images: at most 25` |
@@ -93,7 +99,7 @@ Tested: `gtinOk` gives the expected answer for 9 values, and the `pattern` value
 | `tags` | Optional Multi-reference to the Tags Collection, at most 25; every one must be a published tag that passes its rules (one bad tag refuses the item, it isn't dropped) | `Vec<WebflowId>` → `TagItem` | `tags: X is not a published tag` |
 | Any other field | Refused: the struct denies unknown fields, so a field added in Webflow must be added in code first | `deny_unknown_fields` | `invalid item: unknown field ...` |
 
-Xano checks the same rules again. For rich text, Xano checks the tag allowlist and refuses event handlers, `style`, `src`, `class`, `javascript:` and non-https links; the Worker's check is the stricter one (it also enforces the attribute allowlist).
+Xano checks the same rules again. An empty Plain text field counts as not set. Xano clears the JSON-LD and category columns before each re-publish: it merges JSON objects on edit, which would otherwise keep an `mpn`, `brand`, `gtin14` or category the new version removed. For rich text, Xano checks the tag allowlist and refuses event handlers, `style`, `src`, `class`, `javascript:` and non-https links; the Worker's check is the stricter one (it also enforces the attribute allowlist).
 
 ### Worked GTIN examples
 
@@ -135,6 +141,8 @@ The Worker builds a schema.org `Product` and Xano stores it in `jsonld`:
   "@type": "Product",
   "name": "Blue mug",
   "gtin14": "00012345678905",
+  "mpn": "M-2468",
+  "brand": { "@type": "Brand", "name": "Example" },
   "image": ["https://cdn.prod.website-files.com/…/mug.jpg", "https://cdn.prod.website-files.com/…/top.jpg"],
   "description": "Hand-thrown & glazed. 12 oz",
   "category": "Mugs"
@@ -143,7 +151,8 @@ The Worker builds a schema.org `Product` and Xano stores it in `jsonld`:
 
 - `description` is the rich text as **plain text**: tags removed, common entities decoded, spaces collapsed, at most 5,000 characters.
 - `image` takes the URLs, hero first. **Alt text stays on the page's `<img alt>`**; it isn't part of a Product's JSON-LD.
-- Xano refuses a `jsonld` that isn't a `Product` or whose `gtin14` differs from the item's GTIN.
+- `gtin14` is present **only when the item has a GTIN**; an exempt item has none (never an empty one). `mpn` and `brand` are present when set.
+- Xano refuses a `jsonld` that isn't a `Product`, whose `gtin14` differs from the item's GTIN, or that has a `gtin14` when the item has none.
 
 ## 5. Event types
 
@@ -184,6 +193,7 @@ A failure is never reported to Webflow as success.
 | `PRODUCTS_COLLECTION_ID`, `CATEGORIES_COLLECTION_ID`, `TAGS_COLLECTION_ID` | Vars | Webflow Collection ids |
 | `ONBOARDING_FORM_NAME` | Var | The form's name in the Designer |
 | `IMAGE_HOSTS` | Var | Allowed image hosts, comma-separated |
+| `GTIN_EXEMPT_PRODUCT_TYPES`, `GTIN_EXEMPT_TAGS` | Vars | For the audit: product type prefixes and tags (comma-separated, any case) whose products legitimately have no GTIN, e.g. `Rugs` and `Custom Order` |
 | `FORM_SEEN` | KV namespace | Submission ids already drafted |
 
 Create every webhook through the API (`POST /v2/sites/{site_id}/webhooks`); dashboard webhooks aren't signed. The `form_submission` webhook can be filtered to the onboarding form by name.
@@ -200,7 +210,7 @@ Create every webhook through the API (`POST /v2/sites/{site_id}/webhooks`); dash
 
 ## 11. Shopify sync: applying the join keys
 
-Every 5 minutes the Worker asks Xano for up to 25 `pending` items and, for each one:
+Every 5 minutes the Worker asks Xano for up to 25 `pending` items and, for each one (an exempt item, with no GTIN, is marked `skipped` instead: the sync joins on GTIN):
 
 1. **Finds the product by GTIN.** It searches the variant barcodes for the GTIN-14 and its shorter forms (GTIN-13, UPC-A, GTIN-8, when the dropped digits are zeros) and keeps only variants whose barcode really is that GTIN. No match is `not_found`; the same GTIN on two products is an `error` (the join is ambiguous; the audit lists it as `duplicate`).
 2. **Reads what is there now:** the product's tags, and whether it is already in the category's collection.
@@ -225,13 +235,14 @@ Every 5 minutes the Worker asks Xano for up to 25 `pending` items and, for each 
 
 ## 12. Barcode audit: what needs cleaning before Amazon, Google or UCP
 
-Daily at 06:00 UTC, or on demand with `POST /audit` and `Authorization: Bearer <ADMIN_TOKEN>`, the Worker reads every variant in the store and writes a run summary to `gtin_audit_runs` and one row per problem to `gtin_audit`. **It only reads Shopify. It never changes a barcode and never makes one up.**
+Daily at 06:00 UTC, or on demand with `POST /audit` and `Authorization: Bearer <ADMIN_TOKEN>`, the Worker reads every variant in the store. Products matched by `GTIN_EXEMPT_PRODUCT_TYPES` (product type prefixes) or `GTIN_EXEMPT_TAGS` are exempt: with an empty barcode they are correct and counted as `exempt_ok`, not reported. It and writes a run summary to `gtin_audit_runs` and one row per problem to `gtin_audit`. **It only reads Shopify. It never changes a barcode and never makes one up.**
 
 A variant passes if one of its barcodes passes. Otherwise it gets the first issue found:
 
 | Issue | Means | Typical cause |
 |---|---|---|
-| `missing` | No barcode | Never had one. For own-brand or custom items without a GTIN, use Google Merchant's `identifier_exists = no` and Amazon's GTIN exemption |
+| `missing` | No barcode on a product that should have one | Get the real GTIN from the brand owner or GS1. Products that legitimately have none are exempt (below), not missing |
+| `exempt_has_barcode` | An exempt product (made to order or one of a kind) with something in the barcode field, usually the SKU | Clear the field; mark the product as custom (Google Merchant `identifier_exists = no`, Amazon GTIN exemption); send brand + MPN if the maker has a model number |
 | `sku_in_barcode` | The barcode is the SKU, or a number built from it (the SKU's leading 5+ digits inside it) | An ERP or WMS item number (SAP material, JDA item) loaded into the barcode field. Checked **first**, because a 7-digit SKU passes the GTIN-8 check digit about one time in ten once a zero is added, and would otherwise look like a GTIN that lost its leading zero |
 | `scientific_notation` | `1.23457E+11` | A CSV opened in a spreadsheet: the digits are gone. Re-export from the source with the column as text |
 | `not_digits` | Letters, spaces or hyphens | Typed by hand or copied from print |
@@ -255,7 +266,7 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 
 ## 13. Data shape example: a store migrated from SAP through a JDA CSV
 
-The shapes below come from a real read-only audit of 4,545 variants, 2 December 2026. The values are anonymised but keep their exact shape: same lengths, same way the barcode was built from the SKU. GS1's own example company prefix, `0614141`, stands in for the store's.
+The shapes below come from a real read-only audit of 4,545 variants, 2 December 2026. The store's handmade one-of-a-kind rugs (`Rugs`) and made-to-order pieces (`Custom Order`) never had GTINs. The values are anonymised but keep their exact shape: same lengths, same way the barcode was built from the SKU. GS1's own example company prefix, `0614141`, stands in for the store's.
 
 | What the barcode field held | Shape (anonymised example) | Issue | Variants |
 |---|---|---|---|
@@ -265,6 +276,17 @@ The shapes below come from a real read-only audit of 4,545 variants, 2 December 
 | The same kind of item, barcode = model number plus one digit | SKU `1357924_ARLO_CEMENT`, barcode `13579245` | `sku_in_barcode` | (included above) |
 | Another length | | `wrong_length` | 1 |
 | A real GTIN-12: the dropship vendor Hawkins's own, all under Hawkins's company prefix | `0614141xxxxx` (GTIN-13 view `0614141…`) | none | **39 usable** |
+
+Run again with `GTIN_EXEMPT_PRODUCT_TYPES=Rugs` and `GTIN_EXEMPT_TAGS=Custom Order`:
+
+| | Variants |
+|---|---|
+| Exempt and correct (empty barcode) | 764 |
+| `exempt_has_barcode`: rugs and made-to-order pieces with the SKU in the barcode field. Clear the field; no GTIN to find | 1,197 |
+| `missing`: the real gap, products from brands that assign GTINs | 2,500 |
+| `sku_in_barcode` on products that should have a GTIN | 44 |
+| `wrong_length` | 1 |
+| Usable GTINs | 39 |
 
 What the shapes show:
 

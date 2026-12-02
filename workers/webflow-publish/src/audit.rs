@@ -13,14 +13,14 @@ use crate::gtin::Gtin14;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Issue {
-    Missing, SkuInBarcode, NotDigits, ScientificNotation, WrongLength, LeadingZeroLost, BadCheckDigit,
+    Missing, ExemptHasBarcode, SkuInBarcode, NotDigits, ScientificNotation, WrongLength, LeadingZeroLost, BadCheckDigit,
     Placeholder, RestrictedPrefix, NotCompanyPrefix, Duplicate,
 }
 
 impl Issue {
     pub fn as_str(&self) -> &'static str {
         match self {
-            Issue::Missing => "missing", Issue::SkuInBarcode => "sku_in_barcode", Issue::NotDigits => "not_digits", Issue::ScientificNotation => "scientific_notation",
+            Issue::Missing => "missing", Issue::ExemptHasBarcode => "exempt_has_barcode", Issue::SkuInBarcode => "sku_in_barcode", Issue::NotDigits => "not_digits", Issue::ScientificNotation => "scientific_notation",
             Issue::WrongLength => "wrong_length", Issue::LeadingZeroLost => "leading_zero_lost", Issue::BadCheckDigit => "bad_check_digit",
             Issue::Placeholder => "placeholder", Issue::RestrictedPrefix => "restricted_prefix",
             Issue::NotCompanyPrefix => "not_company_prefix", Issue::Duplicate => "duplicate",
@@ -97,10 +97,12 @@ pub fn sku_in_barcode(barcode: &str, sku: &str) -> bool {
     base.len() >= 5 && b.contains(&base)
 }
 
+const EXEMPT_HAS_BARCODE: &str = "Made to order or one of a kind: no GTIN is expected, but the barcode field holds something (usually the SKU). Clear it, and mark the product as custom: Google Merchant identifier_exists = no, Amazon GTIN exemption; send brand + MPN if the maker has a model number.";
+
 const SKU_IN_BARCODE: &str = "This is the SKU (or a number built from it), not a GTIN: the item number from SAP or JDA was put in the barcode field. Don't pad or repair it. Clear it, then add the real GTIN from the supplier or GS1, or mark the item as having none.";
 
 #[derive(Debug, Clone)]
-pub struct VariantRow { pub product_id: String, pub variant_id: String, pub sku: String, pub title: String, pub barcodes: Vec<String> }
+pub struct VariantRow { pub exempt: bool, pub product_id: String, pub variant_id: String, pub sku: String, pub title: String, pub barcodes: Vec<String> }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Problem {
@@ -110,10 +112,25 @@ pub struct Problem {
 
 /// Audit every variant. A variant passes if one of its barcodes passes. Then the same GTIN
 /// on more than one product is a duplicate (variants of one product may share nothing).
-pub fn audit(rows: &[VariantRow], company_prefixes: &[String]) -> (Vec<Problem>, BTreeMap<&'static str, u32>) {
+/// Also returns how many exempt variants (made to order, one of a kind) are correct: no barcode.
+pub fn audit(rows: &[VariantRow], company_prefixes: &[String]) -> (Vec<Problem>, BTreeMap<&'static str, u32>, u32) {
     let mut problems = Vec::new();
     let mut ok: BTreeMap<String, Vec<&VariantRow>> = BTreeMap::new();
+    let mut exempt_ok = 0;
     for r in rows {
+        if r.exempt {
+            // No GTIN is expected. Empty is correct; a real GTIN is still checked for duplicates;
+            // anything else in the field (usually the SKU) should be cleared.
+            if r.barcodes.iter().all(|b| b.trim().is_empty()) { exempt_ok += 1; continue; }
+            if let Some(g) = r.barcodes.iter().find_map(|b| classify(Some(b), company_prefixes).ok()) {
+                ok.entry(g).or_default().push(r);
+                continue;
+            }
+            problems.push(Problem { shopify_product_id: r.product_id.clone(), shopify_variant_id: r.variant_id.clone(),
+                sku: r.sku.clone(), title: r.title.clone(), barcode_raw: r.barcodes[0].clone(), issue: Issue::ExemptHasBarcode,
+                suggestion: EXEMPT_HAS_BARCODE.to_string() });
+            continue;
+        }
         let mut first_err: Option<(String, Finding)> = None;
         let mut passed = None;
         if r.barcodes.is_empty() { first_err = Some((String::new(), f(Issue::Missing, NO_GTIN))); }
@@ -147,5 +164,5 @@ pub fn audit(rows: &[VariantRow], company_prefixes: &[String]) -> (Vec<Problem>,
     }
     let mut by_issue = BTreeMap::new();
     for p in &problems { *by_issue.entry(p.issue.as_str()).or_insert(0) += 1; }
-    (problems, by_issue)
+    (problems, by_issue, exempt_ok)
 }

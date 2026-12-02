@@ -163,16 +163,19 @@ pub fn rich_text_from_plain(s: &str) -> Result<RichText, String> {
 }
 
 /// schema.org Product JSON-LD. Alt text stays on the page's <img alt>; JSON-LD takes the URLs.
-pub fn product_jsonld(name: &str, gtin14: &str, hero: &ImageRef, more: &[ImageRef], description: Option<&RichText>) -> Value {
+pub fn product_jsonld(name: &str, gtin14: Option<&str>, mpn: Option<&str>, brand: Option<&str>, hero: &ImageRef, more: &[ImageRef], description: Option<&RichText>) -> Value {
     let mut images = vec![hero.url.clone()];
     images.extend(more.iter().map(|i| i.url.clone()));
     let mut v = json!({
         "@context": "https://schema.org",
         "@type": "Product",
         "name": name,
-        "gtin14": gtin14,
         "image": images,
     });
+    // Only identifiers that exist: no gtin14 for an exempt item, never an empty one.
+    if let Some(g) = gtin14 { v["gtin14"] = json!(g); }
+    if let Some(m) = mpn { v["mpn"] = json!(m); }
+    if let Some(b) = brand { v["brand"] = json!({"@type": "Brand", "name": b}); }
     if let Some(d) = description {
         let plain = d.to_plain();
         if !plain.is_empty() { v["description"] = json!(plain); }

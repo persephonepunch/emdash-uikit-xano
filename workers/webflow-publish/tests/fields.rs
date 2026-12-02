@@ -49,7 +49,7 @@ fn item_parses_only_when_every_field_passes() {
                    "hero-image":{"fileId":"64f1a2b3c4d5e6f708192a3d","url":"https://cdn.prod.website-files.com/x/mug.jpg","alt":"Blue mug on a desk"}}}"#;
     let item: Item = serde_json::from_str(good).unwrap();
     assert_eq!(item.field_data.slug.as_str(), "blue-mug");
-    assert_eq!(item.field_data.gtin.as_str(), "00012345678905");
+    assert_eq!(item.field_data.gtin.as_ref().unwrap().as_str(), "00012345678905");
     for (from, to) in [("blue-mug", "Blue Mug"), ("Blue mug", ""), ("64f1a2b3c4d5e6f708192a3b", "abc"),
                        ("2026-12-01T23:40:00.560Z", "12/01/2026")] {
         let bad = good.replace(from, to);
@@ -59,4 +59,20 @@ fn item_parses_only_when_every_field_passes() {
     assert!(serde_json::from_str::<Item>(&no_date).is_ok()); // never published: allowed
     let r: Result<ProductFields, _> = serde_json::from_str(r#"{"name":"a","slug":"a","gtin":"00012345678905","hero-image":{"url":"https://h.example/a.jpg","alt":"A"}}"#);
     assert!(r.is_ok());
+}
+
+#[test]
+fn item_identity_rule() {
+    let base = r#"{"id":"64f1a2b3c4d5e6f708192a3b","lastPublished":null,"fieldData":{"name":"Rug","slug":"rug",
+        "hero-image":{"url":"https://cdn.prod.website-files.com/r.jpg","alt":"Hand-knotted rug"}__X__}}"#;
+    let item = |extra: &str| serde_json::from_str::<Item>(&base.replace("__X__", extra)).map(|i| i.field_data.check());
+    assert!(item(r#","gtin":"00012345678905""#).unwrap().is_ok());
+    assert!(item(r#","gtin-exemption":"one_of_a_kind""#).unwrap().is_ok());
+    assert!(item(r#","gtin":"","gtin-exemption":"one_of_a_kind""#).unwrap().is_ok());  // empty field = not set
+    assert!(item("").unwrap().is_err());                                                   // neither
+    assert!(item(r#","gtin":"00012345678905","gtin-exemption":"made_to_order""#).unwrap().is_err()); // both
+    assert!(item(r#","gtin-exemption":"made_to_order","mpn":"M-1""#).unwrap().is_err());  // mpn without brand
+    assert!(item(r#","gtin-exemption":"made_to_order","mpn":"M-1","brand":"McCreary""#).unwrap().is_ok());
+    assert!(item(r#","gtin-exemption":"maybe""#).is_err());                                // not a real reason
+    assert!(item(&format!(r#","gtin-exemption":"made_to_order","mpn":"{}","brand":"B""#, "x".repeat(71))).is_err());
 }

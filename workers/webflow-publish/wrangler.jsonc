@@ -25,7 +25,10 @@
     // The Shopify store the join keys are applied to (and the barcode audit reads)
     "SHOPIFY_SHOP": "<store>.myshopify.com",
     // GS1 company prefixes in GTIN-13 form, comma-separated (e.g. "0614141"): your own for your brand, your suppliers' for a dropship store. Empty skips that audit check.
-    "GS1_COMPANY_PREFIXES": ""
+    "GS1_COMPANY_PREFIXES": "",
+    // Products that legitimately have no GTIN, for the audit: product type prefixes and tags, comma-separated
+    "GTIN_EXEMPT_PRODUCT_TYPES": "",
+    "GTIN_EXEMPT_TAGS": ""
   },
   // Every 5 minutes: apply pending join keys to Shopify. 06:00 UTC daily: barcode audit.
   "triggers": { "crons": ["*/5 * * * *", "0 6 * * *"] },
