@@ -1,10 +1,62 @@
 # Publishing rules: Webflow → Rust Worker → Xano
 
-Every check an item passes between **Publish** in Webflow and a row in Xano. Each field rule runs twice: in the Rust Worker when the JSON is parsed, and again in Xano before anything is stored. A value that breaks a rule is **rejected, never corrected**: no lowercasing, trimming, padding or guessing on the way in.
+Every check an item passes between **Publish** in Webflow and a row in Xano. Each field rule runs twice: in the Rust Worker when the JSON is parsed, and again in Xano before anything is stored. A value that breaks a rule is **rejected, never corrected**: no lowercasing, trimming or guessing on the way in. The one change made is GS1's own rule: a valid 8-, 12- or 13-digit GTIN is padded to 14 digits with leading zeros.
 
 Checked against the code in this folder and the live Xano endpoint, 1 December 2026.
 
-## 1. Who may call
+## The gates, in order
+
+| Gate | Where | What it does | Can it be bypassed? |
+|---|---|---|---|
+| **Gate 1: browser** | The onboarding form (`pattern=`, `maxlength`, a check-digit script) | Stops a person typing a bad value before submit | **Yes.** It helps the person typing; it protects nothing |
+| **Gate 4: request** | Worker, then Xano | Signature and timestamp from Webflow; the Worker's token at Xano | No |
+| **Gate 5: data shape** | Rust types in the Worker | Every field rule, when the JSON is parsed | No |
+| **Gate 5 again** | Xano endpoint | The same rules, before anything is stored; every call logged | No |
+
+Gate numbers follow the Gate 1–8 model in the [AI security middleware runbook](https://files.ysl150.com/runbooks/ai-security-middleware/). The same regex appears at Gate 1 and Gate 5, so a value the form accepts is a value the Worker and Xano accept.
+
+## Gate 1: the onboarding form
+
+Put the rules on the form inputs, so people see the problem while typing. In Webflow: select the input, open **Element settings → Custom attributes**, and add each attribute below.
+
+| Input | Type | Attributes |
+|---|---|---|
+| Name | Text | `required`, `minlength="1"`, `maxlength="256"` |
+| Slug | Text | `required`, `maxlength="256"`, `pattern="[a-z0-9]+(-[a-z0-9]+)*"`, `title="Lowercase letters, digits and single hyphens, e.g. blue-mug-12oz"` |
+| GTIN | **Text, never Number** | `required`, `inputmode="numeric"`, `autocomplete="off"`, `pattern="[0-9]{8}\|[0-9]{12,14}"`, `title="8, 12, 13 or 14 digits, as printed under the barcode"`, `data-gtin` |
+
+Notes:
+
+- **GTIN as a Text input with `inputmode="numeric"`.** It shows the number keypad on phones but keeps the value as text. A `type="number"` input drops leading zeros and may show `1.2e13`.
+- **No `^` or `$` in `pattern`.** The browser anchors the whole value itself. Modern browsers compile `pattern` with the `v` flag, so these patterns avoid characters that need escaping inside `[...]`.
+- **A form accepts 8, 12, 13 or 14 digits** because people type what's printed under the barcode. The Worker pads it to 14; Xano only stores 14.
+- **The check digit needs a script,** because a regex can't add up digits. Add this to the page's custom code (before `</body>`); it marks the field invalid until the check digit matches:
+
+```html
+<script>
+// Gate 1: GTIN check digit in the browser. Convenience only; the Worker and Xano decide.
+function gtinOk(v) {
+  if (!/^([0-9]{8}|[0-9]{12,14})$/.test(v)) return false;
+  const d = v.padStart(14, "0");
+  let sum = 0;
+  for (let i = 0; i < 13; i++) sum += Number(d[i]) * (i % 2 === 0 ? 3 : 1);
+  return (10 - (sum % 10)) % 10 === Number(d[13]);
+}
+document.querySelectorAll("input[data-gtin]").forEach((el) => {
+  el.addEventListener("input", () => {
+    el.setCustomValidity(el.value === "" || gtinOk(el.value) ? "" : "Check digit doesn't match. Re-read the barcode number.");
+  });
+});
+</script>
+```
+
+Tested: `gtinOk` gives the expected answer for 9 values (`00012345678905`, `012345678905`, `9506000134352`, `96385074` pass; `12345678905`, a wrong check digit, a letter and empty fail), and the `pattern` values behave the same when compiled the way browsers do (anchored, `v` flag).
+
+**Gate 1 is not a security check.** Anyone can turn off the script, edit the HTML, or post to the endpoint directly. Everything after this point assumes the form was bypassed.
+
+How the form's values reach ingest: today the Worker handles Webflow **Collection** events (an item is published), not form submissions. If the onboarding form should create items directly, the next step is a Worker route for Webflow's `form_submission` webhook, signed the same way, with the same Rust types.
+
+## 1. Who may call (Gate 4: request)
 
 | Check | Where | Rule | If it fails |
 |---|---|---|---|
@@ -15,7 +67,7 @@ Checked against the code in this folder and the live Xano endpoint, 1 December 2
 
 Calls that fail here aren't logged, because the caller isn't Webflow or the Worker.
 
-## 2. Field rules
+## 2. Field rules (Gate 5: data shape, in the Worker and again in Xano)
 
 | Field | Rule | Rust type | Xano check | Error |
 |---|---|---|---|---|
@@ -88,5 +140,6 @@ Each request carries `idempotency-key: webflow:{item}:{published|unpublished|ref
 
 1. Change the Rust type in `src/fields.rs` or `src/gtin.rs` and its test in `tests/`.
 2. Make the same change in the Xano endpoint, so the two never disagree.
-3. Run `cargo test`, and test the Xano endpoint with one passing and one failing value.
-4. Update this file.
+3. Update the onboarding form's `pattern`, `maxlength` or script (Gate 1), so the form doesn't accept what the Worker refuses.
+4. Run `cargo test`, and test the Xano endpoint with one passing and one failing value.
+5. Update this file.
