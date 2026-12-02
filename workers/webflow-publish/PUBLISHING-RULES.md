@@ -261,8 +261,8 @@ The shapes below come from a real read-only audit of 4,545 variants, 2 December 
 |---|---|---|---|
 | Nothing | `""` | `missing` | 3,264 |
 | The SKU itself: a 6- or 7-digit SAP/JDA item number | SKU `2468136`, barcode `2468136` | `sku_in_barcode` | 1,241 in total |
-| A number built from the SKU base: two zeros, the 7 digits, one more digit; the same value on every colour variant | SKUs `2468135_ARLO_MOSS`, `2468135_ARLO_STONE`, `2468135_ARLO_DOVE`, all with barcode `0024681351` | `sku_in_barcode` | (included above) |
-| The SKU base plus one digit | SKU `1357924_ARLO_CEMENT`, barcode `13579245` | `sku_in_barcode` | (included above) |
+| Made-to-order upholstery (McCreary, which makes for several dropship stores): SKU = 7-digit model + fabric. Barcode = two zeros, the model number, one more digit; the same value on every fabric variant | SKUs `2468135_ARLO_MOSS`, `2468135_ARLO_STONE`, `2468135_ARLO_DOVE`, all with barcode `0024681351` | `sku_in_barcode` | (included above) |
+| The same kind of item, barcode = model number plus one digit | SKU `1357924_ARLO_CEMENT`, barcode `13579245` | `sku_in_barcode` | (included above) |
 | Another length | | `wrong_length` | 1 |
 | A real GTIN-12, all under one company prefix | `0614141xxxxx` (GTIN-13 view `0614141…`) | none | **39 usable** |
 
@@ -270,6 +270,7 @@ What the shapes show:
 
 - **The barcode field was used for the item number.** That's the usual result of loading an ERP export where the column was mapped to "barcode" because it was the only numeric identifier.
 - **Numbers built from the SKU look like GTINs.** `0024681351` is 10 digits, so it fails on length; but a 7-digit SKU such as `2468136`, padded to `02468136`, passes the GTIN-8 check digit. About one 7-digit SKU in ten does, by chance. Before `sku_in_barcode` existed, 112 of them were reported as `leading_zero_lost` with a suggested GTIN; that check now runs first.
-- **One value on every colour variant** breaks the one-GTIN-per-trade-item rule even before format: each colour is its own trade item and needs its own GTIN.
+- **One value on every fabric variant** breaks the one-GTIN-per-trade-item rule even before format: a stocked item in each colour is its own trade item and needs its own GTIN.
+- **Made-to-order pieces usually have no GTIN per fabric at all.** McCreary-style upholstery (a model built in the fabric the customer picks, sold through several dropship stores under each store's label) isn't a stocked trade item in each fabric. Don't hunt for barcodes or create them: list it with **brand + MPN** (the manufacturer's model number) where the channel accepts that, or mark it as having no GTIN (Google Merchant `identifier_exists = no`, Amazon's GTIN exemption). Several stores selling the same McCreary model under their own label is exactly the case where made-up barcodes collide across channels.
 - **Most missing barcodes were on third-party brands,** whose real GTINs come from the supplier.
 - **The 39 valid GTINs shared one prefix.** Check with Verified by GS1 whose prefix it is; if it's yours, set `GS1_COMPANY_PREFIXES` to it.
