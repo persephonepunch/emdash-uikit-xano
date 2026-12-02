@@ -16,7 +16,7 @@ It's the worked example for the [CRM Sync Design System runbook](https://files.y
 | **Xano client** | `src/xano.ts` | Calls Xano directly (`XANO_BASE_URL`) or through your own forwarding service (`XANO_PROXY_URL`). With neither, Xano blocks stay hidden |
 | **Xano service plugin** | `src/plugins/xano-service/` | An admin page showing whether the forwarding service is up |
 | **Layout** | `src/layouts/Site.astro` | A UIkit navbar from the `primary` menu and a footer. UIkit 3.21.13 from jsDelivr, pinned, with SRI |
-| **Webflow publish Worker** (optional, Rust) | `workers/webflow-publish/` | A separate Worker for when content is written in Webflow: checks Webflow's signed publish webhook, reads the live item, refuses a GTIN that isn't 14-digit text with a valid check digit, and forwards it to Xano. See its README |
+| **Webflow publish Worker** (optional, Rust) | `workers/webflow-publish/` | A separate Worker for when products are written in Webflow: turns a signed onboarding-form submission into a draft, and on publish checks every field (GTIN as 14-digit text, images with alt text, allowlisted rich text, category and tag joins), builds the JSON-LD and sends the record and its Shopify join keys to Xano. See its README and PUBLISHING-RULES.md |
 
 ## Set up
 
