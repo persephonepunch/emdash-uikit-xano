@@ -13,7 +13,7 @@ fn good() -> serde_json::Map<String, serde_json::Value> {
 #[test]
 fn onboarding_form() {
     let d = parse_form(&good()).unwrap();
-    assert_eq!(d.gtin.as_str(), "00012345678905"); // padded
+    assert_eq!(d.gtin.as_ref().unwrap().as_str(), "00012345678905"); // padded
     assert_eq!(d.more.len(), 1);
     let item = d.webflow_item(Some("64f1a2b3c4d5e6f708192a3e"));
     assert_eq!(item["isDraft"], true);
@@ -56,4 +56,23 @@ fn tags_and_categories() {
     assert!(category_by_slug("bowls", &cats).is_err());
     assert!(check_tag_name("a,b").is_err());
     assert!(check_shopify_handle("mugs-and-cups").is_ok());
+}
+
+#[test]
+fn gtin_or_exemption_never_neither() {
+    let mut m = good(); m.remove("gtin");
+    assert!(parse_form(&m).unwrap_err().contains("gtin: required, or set gtin-exemption"));
+    m.insert("gtin_exemption".into(), json!("made_to_order"));
+    m.insert("mpn".into(), json!("M-2468"));
+    assert_eq!(parse_form(&m).unwrap_err(), "brand: required with an mpn");
+    m.insert("brand".into(), json!("McCreary"));
+    let d = parse_form(&m).unwrap();
+    let item = d.webflow_item(None);
+    assert!(item["fieldData"].get("gtin").is_none());
+    assert_eq!(item["fieldData"]["gtin-exemption"], "made_to_order");
+    assert_eq!(item["fieldData"]["mpn"], "M-2468");
+    let mut both = good(); both.insert("gtin_exemption".into(), json!("one_of_a_kind"));
+    assert!(parse_form(&both).unwrap_err().contains("both set"));
+    let mut bad = good(); bad.remove("gtin"); bad.insert("gtin_exemption".into(), json!("no_barcode"));
+    assert!(parse_form(&bad).is_err());                     // only the two real reasons
 }

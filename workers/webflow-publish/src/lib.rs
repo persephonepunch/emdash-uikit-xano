@@ -147,7 +147,8 @@ mod worker_entry {
             resolve_tags(f.tag_ids(), &live).map_err(Fail::Refuse)?
         };
 
-        let mut jsonld = product_jsonld(f.name.as_str(), f.gtin.as_str(), &f.hero_image, f.more(), f.description.as_ref());
+        let mut jsonld = product_jsonld(f.name.as_str(), f.gtin.as_ref().map(|g| g.as_str()), f.mpn.as_ref().map(|m| m.as_str()),
+            f.brand.as_ref().map(|b| b.as_str()), &f.hero_image, f.more(), f.description.as_ref());
         if let Some(c) = &category { jsonld["category"] = json!(c.field_data.name.as_str()); }
         let img = |i: &ImageRef| json!({"url": i.url, "alt": i.alt});
         Ok(Some(json!({
@@ -155,7 +156,10 @@ mod worker_entry {
             "webflow_id": id,
             "name": f.name.as_str(),
             "slug": f.slug.as_str(),
-            "gtin": f.gtin.as_str(),
+            "gtin": f.gtin.as_ref().map(|g| g.as_str()),
+            "gtin_exemption": f.gtin_exemption.map(|e| e.as_str()),
+            "mpn": f.mpn.as_ref().map(|m| m.as_str()),
+            "brand": f.brand.as_ref().map(|b| b.as_str()),
             "last_published": item.last_published.as_ref().map(|t| t.as_str()),
             "hero_image": img(&f.hero_image),
             "more_images": f.more().iter().map(img).collect::<Vec<_>>(),
@@ -219,7 +223,8 @@ mod worker_entry {
         let item_id = created.get("id").and_then(|v| v.as_str()).ok_or_else(|| Fail::Retry("webflow create: no id".into()))?.to_string();
         let log = json!({
             "type": "form_drafted", "webflow_id": item_id,
-            "name": draft.name.as_str(), "slug": draft.slug.as_str(), "gtin": draft.gtin.as_str(),
+            "name": draft.name.as_str(), "slug": draft.slug.as_str(), "gtin": draft.gtin.as_ref().map(|g| g.as_str()),
+            "gtin_exemption": draft.gtin_exemption.map(|e| e.as_str()), "mpn": draft.mpn.as_ref().map(|m| m.as_str()), "brand": draft.brand.as_ref().map(|b| b.as_str()),
             "reason": format!("submission {}", e.payload.id),
         });
         Ok((item_id, log))
@@ -484,6 +489,10 @@ mod worker_entry {
     async fn run_audit(env: &Env) -> Step<Value> {
         use crate::audit::{audit, VariantRow};
         let token = shopify_token(env).await?;
+        // Products that legitimately have no GTIN: product types (prefix) and tags, case-insensitive
+        let list = |k: &str| -> Vec<String> { env.var(k).map(|v| v.to_string()).unwrap_or_default()
+            .split(',').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect() };
+        let (exempt_types, exempt_tags) = (list("GTIN_EXEMPT_PRODUCT_TYPES"), list("GTIN_EXEMPT_TAGS"));
         let mut rows = Vec::new();
         let mut after: Option<String> = None;
         for _ in 0..200 {
@@ -493,7 +502,11 @@ mod worker_entry {
                 let s = |p: &str| v.pointer(p).and_then(|x| x.as_str()).unwrap_or("").to_string();
                 let vt = s("/title");
                 let title = if vt.is_empty() || vt == "Default Title" { s("/product/title") } else { format!("{} / {vt}", s("/product/title")) };
-                rows.push(VariantRow { product_id: s("/product/id"), variant_id: s("/id"), sku: s("/sku"), title,
+                let ptype = s("/product/productType").to_lowercase();
+                let tags: Vec<String> = v.pointer("/product/tags").and_then(|t| t.as_array()).map(|a| a.iter()
+                    .filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default();
+                let exempt = exempt_types.iter().any(|p| ptype.starts_with(p.as_str())) || exempt_tags.iter().any(|x| tags.contains(x));
+                rows.push(VariantRow { exempt, product_id: s("/product/id"), variant_id: s("/id"), sku: s("/sku"), title,
                     barcodes: v.pointer("/barcodes/nodes").and_then(|n| n.as_array()).map(|a| a.iter()
                         .filter_map(|b| b.get("value").and_then(|x| x.as_str()).map(str::to_string)).collect()).unwrap_or_default() });
             }
@@ -503,15 +516,15 @@ mod worker_entry {
         }
         let prefixes: Vec<String> = env.var("GS1_COMPANY_PREFIXES").map(|v| v.to_string()).unwrap_or_default()
             .split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
-        let (problems, by_issue) = audit(&rows, &prefixes);
+        let (problems, by_issue, exempt_ok) = audit(&rows, &prefixes);
         let run_id = format!("audit-{}", Date::now().as_millis());
         let shop = var(env, "SHOPIFY_SHOP")?;
         let chunks: Vec<&[crate::audit::Problem]> = if problems.is_empty() { vec![&[]] } else { problems.chunks(500).collect() };
         for (i, chunk) in chunks.iter().enumerate() {
-            xano_post(env, "gtin_audit/report", &json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(),
+            xano_post(env, "gtin_audit/report", &json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(), "exempt_ok": exempt_ok,
                 "problems": chunk, "by_issue": by_issue, "first_batch": i == 0})).await?;
         }
-        Ok(json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(), "problems": problems.len(), "by_issue": by_issue}))
+        Ok(json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(), "exempt_ok": exempt_ok, "problems": problems.len(), "by_issue": by_issue}))
     }
 
     /// POST /audit with Authorization: Bearer <ADMIN_TOKEN>: run the barcode audit now.

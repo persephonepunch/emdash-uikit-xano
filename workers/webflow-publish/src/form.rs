@@ -3,14 +3,14 @@
 // item in Webflow, so an editor reviews it before it is published (and only then reaches Xano).
 use serde_json::{json, Map, Value};
 use crate::content::{check_more_images, rich_text_from_plain, ImageRef, RichText};
-use crate::fields::{Name, Slug};
+use crate::fields::{check_identity, Brand, GtinExemption, Mpn, Name, Slug};
 use crate::gtin::Gtin14;
 
 pub const MORE_SLOTS: usize = 4;
 
 /// The form's input names (the Name of each input in the Designer).
 pub fn allowed_keys() -> Vec<String> {
-    let mut k: Vec<String> = ["name", "slug", "gtin", "description", "hero_image", "hero_alt", "category"]
+    let mut k: Vec<String> = ["name", "slug", "gtin", "gtin_exemption", "mpn", "brand", "description", "hero_image", "hero_alt", "category"]
         .iter().map(|s| s.to_string()).collect();
     for i in 1..=MORE_SLOTS { k.push(format!("more_image_{i}")); k.push(format!("more_alt_{i}")); }
     k
@@ -20,7 +20,10 @@ pub fn allowed_keys() -> Vec<String> {
 pub struct Draft {
     pub name: Name,
     pub slug: Slug,
-    pub gtin: Gtin14,
+    pub gtin: Option<Gtin14>,
+    pub gtin_exemption: Option<GtinExemption>,
+    pub mpn: Option<Mpn>,
+    pub brand: Option<Brand>,
     pub hero: ImageRef,
     pub more: Vec<ImageRef>,
     pub description: Option<RichText>,
@@ -50,7 +53,11 @@ pub fn parse_form(data: &Map<String, Value>) -> Result<Draft, String> {
     }
     let name = Name::try_from(required(data, "name")?)?;
     let slug = Slug::try_from(required(data, "slug")?)?;
-    let gtin = Gtin14::try_from(required(data, "gtin")?)?;
+    let gtin = match text(data, "gtin")? { Some(g) => Some(Gtin14::try_from(g)?), None => None };
+    let gtin_exemption = match text(data, "gtin_exemption")? { Some(e) => Some(GtinExemption::try_from(e)?), None => None };
+    let mpn = match text(data, "mpn")? { Some(m) => Some(Mpn::try_from(m)?), None => None };
+    let brand = match text(data, "brand")? { Some(b) => Some(Brand::try_from(b)?), None => None };
+    check_identity(gtin.is_some(), gtin_exemption, mpn.is_some(), brand.is_some())?;
     let hero = ImageRef::new(&required(data, "hero_image")?, &required(data, "hero_alt")?)
         .map_err(|e| format!("hero_image: {e}"))?;
     let mut more = Vec::new();
@@ -65,7 +72,7 @@ pub fn parse_form(data: &Map<String, Value>) -> Result<Draft, String> {
     check_more_images(&more)?;
     let description = match text(data, "description")? { Some(d) => Some(rich_text_from_plain(&d)?), None => None };
     let category_slug = match text(data, "category")? { Some(c) => Some(Slug::try_from(c).map_err(|e| format!("category: {e}"))?), None => None };
-    Ok(Draft { name, slug, gtin, hero, more, description, category_slug })
+    Ok(Draft { name, slug, gtin, gtin_exemption, mpn, brand, hero, more, description, category_slug })
 }
 
 impl Draft {
@@ -77,9 +84,12 @@ impl Draft {
         let mut fd = json!({
             "name": self.name.as_str(),
             "slug": self.slug.as_str(),
-            "gtin": self.gtin.as_str(),
             "hero-image": img(&self.hero),
         });
+        if let Some(g) = &self.gtin { fd["gtin"] = json!(g.as_str()); }
+        if let Some(e) = &self.gtin_exemption { fd["gtin-exemption"] = json!(e.as_str()); }
+        if let Some(m) = &self.mpn { fd["mpn"] = json!(m.as_str()); }
+        if let Some(b) = &self.brand { fd["brand"] = json!(b.as_str()); }
         if !self.more.is_empty() { fd["more-images"] = json!(self.more.iter().map(img).collect::<Vec<_>>()); }
         if let Some(d) = &self.description { fd["description"] = json!(d.as_str()); }
         if let Some(c) = category_id { fd["category"] = json!(c); }

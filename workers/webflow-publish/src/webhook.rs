@@ -4,7 +4,7 @@ use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
 use crate::content::{check_more_images, ImageRef, RichText};
-use crate::fields::{Name, Slug, Timestamp, WebflowId};
+use crate::fields::{check_identity, empty_as_none, Brand, GtinExemption, Mpn, Name, Slug, Timestamp, WebflowId};
 use crate::gtin::Gtin14;
 use crate::joins::MAX_TAGS;
 
@@ -64,7 +64,15 @@ pub struct ItemRef { pub id: WebflowId, pub collection_id: WebflowId }
 pub struct ProductFields {
     pub name: Name,
     pub slug: Slug,
-    pub gtin: Gtin14,
+    /// A valid GTIN, or none with a gtin-exemption (never a blank on its own).
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub gtin: Option<Gtin14>,
+    #[serde(rename = "gtin-exemption", default, deserialize_with = "gtin_exemption_opt")]
+    pub gtin_exemption: Option<GtinExemption>,
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub mpn: Option<Mpn>,
+    #[serde(default, deserialize_with = "empty_as_none")]
+    pub brand: Option<Brand>,
     #[serde(rename = "hero-image")]
     pub hero_image: ImageRef,
     #[serde(rename = "more-images", default)]
@@ -82,6 +90,7 @@ impl ProductFields {
     pub fn tag_ids(&self) -> &[WebflowId] { self.tags.as_deref().unwrap_or(&[]) }
     /// Rules that span fields or lists, checked after parsing.
     pub fn check(&self) -> Result<(), String> {
+        check_identity(self.gtin.is_some(), self.gtin_exemption, self.mpn.is_some(), self.brand.is_some())?;
         check_more_images(self.more())?;
         if self.tag_ids().len() > MAX_TAGS { return Err(format!("tags: at most {MAX_TAGS}")); }
         Ok(())
@@ -102,5 +111,13 @@ pub fn status_for_xano(xano_status: u16) -> u16 {
         200..=299 => 200,
         400 => 422,
         _ => 502,
+    }
+}
+
+fn gtin_exemption_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<GtinExemption>, D::Error> {
+    match Option::<String>::deserialize(d)? {
+        None => Ok(None),
+        Some(s) if s.is_empty() => Ok(None),
+        Some(s) => GtinExemption::try_from(s).map(Some).map_err(serde::de::Error::custom),
     }
 }

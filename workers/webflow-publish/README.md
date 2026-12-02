@@ -40,7 +40,7 @@ A failure is never reported to Webflow as success.
 | File | Holds |
 |---|---|
 | `src/gtin.rs` | `Gtin14` |
-| `src/fields.rs` | `WebflowId`, `Name`, `Slug`, `Timestamp` |
+| `src/fields.rs` | `WebflowId`, `Name`, `Slug`, `Timestamp`, `Mpn`, `Brand`, `GtinExemption` and the identity rule |
 | `src/content.rs` | `ImageRef` (https URL, alt text required), image host check, `RichText` (tag and attribute allowlist, plain text for JSON-LD), `product_jsonld` |
 | `src/joins.rs` | Categories and Tags items, `ShopifyHandle`, `TagName`, resolving references against the live Collections |
 | `src/form.rs` | The onboarding form's fields and the draft item it becomes |
@@ -86,7 +86,7 @@ The endpoint behind `XANO_ITEMS_URL` checks the Bearer token (only its SHA-256 i
 
 ## Tested
 
-- `cargo test`: 23 tests, including the barcode audit (every issue, suggestions that never fix, duplicates across products) and the sync plan (removes only what it added; category change; unpublish; already in the collection).
+- `cargo test`: 28 tests, including the identity rule (a GTIN or an exemption, never both, never neither; an MPN needs a brand), exempt items in the audit, JSON-LD without a GTIN, the barcode audit (every issue, suggestions that never fix, duplicates across products) and the sync plan (removes only what it added; category change; unpublish; already in the collection).
 - Earlier tests: GTIN, ids, names, slugs, timestamps; images with alt text and the host allowlist; the rich-text allowlist (scripts, event handlers, `javascript:` and `http:` links, images, iframes, comments and styles refused); plain text and JSON-LD; the onboarding form (padding, a GTIN sent as a number, missing alt text, unknown fields, empty optional inputs); tag and category resolution (unpublished, a comma in a tag, a capital in a Shopify handle); several webhook secrets; Xano status mapping.
 - `wrangler deploy --dry-run`: 976 KiB, 309 KiB gzipped.
 - The sync and audit Xano endpoints against the live instance: pending list; a result marks the row synced; a stale result (Webflow changed the item mid-sync) keeps it pending; bad product ids, handles and tags refused; an audit report stored, a report with an unknown issue writes nothing. The Worker run locally: the sync cron reads Xano (and logs and retries when Xano is down), `/audit` refuses without the admin token.

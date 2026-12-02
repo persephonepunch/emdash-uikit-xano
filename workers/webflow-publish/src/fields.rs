@@ -72,3 +72,62 @@ text_type!(WebflowId, check_webflow_id);
 text_type!(Slug, check_slug);
 text_type!(Name, check_name);
 text_type!(Timestamp, check_timestamp);
+
+/// MPN or brand: 1 to 70 characters (Google Merchant's limit), not only spaces, no control characters.
+pub fn check_short_text(field: &str, s: &str) -> Result<(), String> {
+    let n = s.chars().count();
+    if n == 0 || n > 70 || s.trim().is_empty() || s.chars().any(|c| c.is_control()) {
+        return Err(format!("{field}: 1 to 70 characters, no control characters"));
+    }
+    Ok(())
+}
+fn check_mpn(s: &str) -> Result<(), String> { check_short_text("mpn", s) }
+fn check_brand(s: &str) -> Result<(), String> { check_short_text("brand", s) }
+text_type!(Mpn, check_mpn);
+text_type!(Brand, check_brand);
+
+/// Why an item legitimately has no GTIN. Anything else is a missing GTIN, not an exemption.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GtinExemption { MadeToOrder, OneOfAKind }
+
+impl TryFrom<String> for GtinExemption {
+    type Error = String;
+    fn try_from(s: String) -> Result<Self, String> {
+        match s.as_str() {
+            "made_to_order" => Ok(GtinExemption::MadeToOrder),
+            "one_of_a_kind" => Ok(GtinExemption::OneOfAKind),
+            _ => Err("gtin-exemption: made_to_order or one_of_a_kind".into()),
+        }
+    }
+}
+impl<'de> Deserialize<'de> for GtinExemption {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        GtinExemption::try_from(String::deserialize(d)?).map_err(serde::de::Error::custom)
+    }
+}
+impl GtinExemption {
+    pub fn as_str(&self) -> &'static str { match self { GtinExemption::MadeToOrder => "made_to_order", GtinExemption::OneOfAKind => "one_of_a_kind" } }
+}
+
+/// The identity rule: a valid GTIN, or an explicit exemption, never both and never neither.
+/// An MPN needs the brand it belongs to (an MPN is only unique within its brand).
+pub fn check_identity(has_gtin: bool, exemption: Option<GtinExemption>, has_mpn: bool, has_brand: bool) -> Result<(), String> {
+    match (has_gtin, exemption) {
+        (true, Some(_)) => return Err("gtin and gtin-exemption are both set: an item with a GTIN isn't exempt".into()),
+        (false, None) => return Err("gtin: required, or set gtin-exemption (made_to_order or one_of_a_kind)".into()),
+        _ => {}
+    }
+    if has_mpn && !has_brand { return Err("brand: required with an mpn".into()); }
+    Ok(())
+}
+
+/// Webflow may send an empty Plain text field as "" or null: both mean "not set".
+pub fn empty_as_none<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where D: serde::Deserializer<'de>, T: TryFrom<String, Error = String> {
+    match Option::<String>::deserialize(d)? {
+        None => Ok(None),
+        Some(s) if s.is_empty() => Ok(None),
+        Some(s) => T::try_from(s).map(Some).map_err(serde::de::Error::custom),
+    }
+}

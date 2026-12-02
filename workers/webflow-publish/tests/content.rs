@@ -43,7 +43,7 @@ fn plain_text_and_jsonld() {
     assert_eq!(d.to_plain(), "Hand-thrown & glazed. 12 oz");
     let hero = ImageRef::new("https://cdn.prod.website-files.com/a.jpg", "Blue mug").unwrap();
     let more = vec![ImageRef::new("https://cdn.prod.website-files.com/b.jpg", "Mug from above").unwrap()];
-    let j = product_jsonld("Blue mug", "00012345678905", &hero, &more, Some(&d));
+    let j = product_jsonld("Blue mug", Some("00012345678905"), None, None, &hero, &more, Some(&d));
     assert_eq!(j["@type"], "Product");
     assert_eq!(j["gtin14"], "00012345678905");
     assert_eq!(j["image"][1], "https://cdn.prod.website-files.com/b.jpg");
@@ -54,4 +54,14 @@ fn plain_text_and_jsonld() {
 fn textarea_becomes_safe_rich_text() {
     let r = rich_text_from_plain("Line one\nline two\n\n<script>x</script> & more").unwrap();
     assert_eq!(r.as_str(), "<p>Line one<br>line two</p><p>&lt;script&gt;x&lt;/script&gt; &amp; more</p>");
+}
+
+#[test]
+fn jsonld_for_an_exempt_item() {
+    let hero = ImageRef::new("https://cdn.prod.website-files.com/a.jpg", "Sofa").unwrap();
+    let j = product_jsonld("Lounge sofa", None, Some("M-2468"), Some("McCreary"), &hero, &[], None);
+    assert!(j.get("gtin14").is_none());                     // never an empty gtin14
+    assert_eq!(j["mpn"], "M-2468");
+    assert_eq!(j["brand"]["@type"], "Brand");
+    assert_eq!(j["brand"]["name"], "McCreary");
 }

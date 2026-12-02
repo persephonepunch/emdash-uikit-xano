@@ -36,12 +36,12 @@ fn barcode_audit_suggests_but_never_fixes() {
 
 #[test]
 fn audit_rows_and_duplicates() {
-    let row = |p: &str, v: &str, b: &[&str]| VariantRow { product_id: p.into(), variant_id: v.into(), sku: "S".into(), title: "T".into(),
+    let row = |p: &str, v: &str, b: &[&str]| VariantRow { exempt: false, product_id: p.into(), variant_id: v.into(), sku: "S".into(), title: "T".into(),
         barcodes: b.iter().map(|s| s.to_string()).collect() };
     let rows = vec![row("P1", "V1", &["9506000134352"]), row("P2", "V2", &["09506000134352"]), // same GTIN, two products
                     row("P3", "V3", &[]), row("P4", "V4", &["bad", "614141000036"]),           // second barcode passes
                     row("P5", "V5a", &["614141000043"]), row("P5", "V5b", &["614141000043"])];  // same product: not a duplicate
-    let (problems, by) = audit(&rows, &[]);
+    let (problems, by, _) = audit(&rows, &[]);
     assert_eq!(by.get("duplicate"), Some(&2));
     assert_eq!(by.get("missing"), Some(&1));
     assert_eq!(problems.len(), 3);
@@ -114,9 +114,22 @@ fn sku_in_the_barcode_field() {
     assert!(!sku_in_barcode("012345678905", "AB-12"));              // short SKU base: not matched
     // 2468136 padded to 02468136 passes the GTIN-8 check digit by chance: it must be reported
     // as the SKU, not as "leading zero lost" with a suggested GTIN.
-    let row = VariantRow { product_id: "P".into(), variant_id: "V".into(), sku: "2468136".into(), title: "T".into(), barcodes: vec!["2468136".into()] };
-    let (p, by) = audit(&[row], &[]);
+    let row = VariantRow { exempt: false, product_id: "P".into(), variant_id: "V".into(), sku: "2468136".into(), title: "T".into(), barcodes: vec!["2468136".into()] };
+    let (p, by, _) = audit(&[row], &[]);
     assert_eq!(p[0].issue, Issue::SkuInBarcode);
     assert_eq!(by.get("sku_in_barcode"), Some(&1));
     assert!(!p[0].suggestion.contains("Probably"));
+}
+
+#[test]
+fn exempt_items_need_an_empty_barcode_not_a_gtin() {
+    let row = |exempt: bool, b: &[&str]| VariantRow { exempt, product_id: "P".into(), variant_id: "V".into(), sku: "2468136".into(),
+        title: "Rug".into(), barcodes: b.iter().map(|s| s.to_string()).collect() };
+    let (p, by, ok) = audit(&[row(true, &[]), row(true, &["2468136"]), row(false, &[])], &[]);
+    assert_eq!(ok, 1);                                      // exempt and empty: correct
+    assert_eq!(by.get("exempt_has_barcode"), Some(&1));     // exempt, SKU in the field: clear it
+    assert_eq!(by.get("missing"), Some(&1));                // not exempt, empty: a real gap
+    assert!(p.iter().any(|x| x.suggestion.contains("identifier_exists = no")));
+    let (_, by, _) = audit(&[row(true, &["9506000134352"])], &[]); // an exempt item with a real GTIN is fine
+    assert!(by.is_empty());
 }
