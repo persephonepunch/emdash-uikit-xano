@@ -240,7 +240,7 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 | `bad_check_digit` | The last digit doesn't match | Mistyped or made up |
 | `placeholder` | All one digit, or a counting run (123456789…) | Filler to get past a required field |
 | `restricted_prefix` | UPC number system 2, 4 or 5; EAN 2xx, 98 or 99 | In-store, internal or coupon ranges: **generated inside an ERP or WMS**. Not accepted by Amazon or Google Merchant |
-| `not_company_prefix` | Valid, but not under your GS1 company prefix (set `GS1_COMPANY_PREFIXES`) | Another brand's product (fine if it is), or a made-up number |
+| `not_company_prefix` | Valid, but not under any prefix in `GS1_COMPANY_PREFIXES` | Another brand's product (fine if it is), or a made-up number. For a brand, list your own prefix; for a dropship store, list your suppliers' prefixes |
 | `duplicate` | The same GTIN on more than one product | Copy-paste in a CSV, or numbers assigned twice |
 
 **Made-up numbers can pass the check digit.** If barcodes were generated and inserted (for example into JDA through a CSV), many will look valid. The audit catches them by `sku_in_barcode` (numbers built from the item number), range (`restricted_prefix`), pattern (`placeholder`), duplicates, and your company prefix; the last is the strongest check, so set `GS1_COMPANY_PREFIXES`. Only GS1 can confirm a GTIN is licensed (Verified by GS1). The fix is never to generate new numbers: license GTINs from GS1 for your own products, get the real ones from suppliers for theirs, and mark products that have none as such.
@@ -253,16 +253,26 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 4. Run `cargo test`, and test the Xano endpoint with one passing and one failing value.
 5. Update this file.
 
-## 13. First real run: dropship-ysl, 2 December 2026
+## 13. Data shape example: a store migrated from SAP through a JDA CSV
 
-Read-only audit of a store migrated from SAP, with barcodes loaded through a JDA CSV:
+The shapes below come from a real read-only audit of 4,545 variants, 2 December 2026. The values are anonymised but keep their exact shape: same lengths, same way the barcode was built from the SKU. GS1's own example company prefix, `0614141`, stands in for the store's.
 
-| | Variants |
-|---|---|
-| Checked | 4,545 |
-| `missing` | 3,264 |
-| `sku_in_barcode` (the SAP/JDA item number, or a number built from it, e.g. `0015518311` from SKU `1551831_DELILAH_MOSS`, shared by three colour variants) | 1,241 |
-| `wrong_length` | 1 |
-| **Usable GTINs** | **39**, all under one GS1 company prefix (`0810056`) |
+| What the barcode field held | Shape (anonymised example) | Issue | Variants |
+|---|---|---|---|
+| Nothing | `""` | `missing` | 3,264 |
+| The SKU itself: a 6- or 7-digit SAP/JDA item number | SKU `2468136`, barcode `2468136` | `sku_in_barcode` | 1,241 in total |
+| Made-to-order upholstery from McCreary, which supplies several dropship stores. In the store the vendor field showed the store's own label and the names were invented, so neither points back to McCreary. SKU = 7-digit number + invented name + fabric. Barcode = two zeros, the 7 digits, one more digit; the same value on every fabric variant | SKUs `2468135_ARLO_MOSS`, `2468135_ARLO_STONE`, `2468135_ARLO_DOVE`, all with barcode `0024681351` | `sku_in_barcode` | (included above) |
+| The same kind of item, barcode = model number plus one digit | SKU `1357924_ARLO_CEMENT`, barcode `13579245` | `sku_in_barcode` | (included above) |
+| Another length | | `wrong_length` | 1 |
+| A real GTIN-12: the dropship vendor Hawkins's own, all under Hawkins's company prefix | `0614141xxxxx` (GTIN-13 view `0614141…`) | none | **39 usable** |
 
-Before the `sku_in_barcode` check existed, 112 of those SKUs were reported as `leading_zero_lost` with a suggested GTIN; that check now runs first. Most missing barcodes are on third-party brands, whose real GTINs come from the supplier.
+What the shapes show:
+
+- **The barcode field was used for the item number.** That's the usual result of loading an ERP export where the column was mapped to "barcode" because it was the only numeric identifier.
+- **Numbers built from the SKU look like GTINs.** `0024681351` is 10 digits, so it fails on length; but a 7-digit SKU such as `2468136`, padded to `02468136`, passes the GTIN-8 check digit. About one 7-digit SKU in ten does, by chance. Before `sku_in_barcode` existed, 112 of them were reported as `leading_zero_lost` with a suggested GTIN; that check now runs first.
+- **One value on every fabric variant** breaks the one-GTIN-per-trade-item rule even before format: a stocked item in each colour is its own trade item and needs its own GTIN.
+- **The supplier was lost in the migration.** The vendor field held the store's label instead of McCreary, and the product names were invented, so nothing in the record leads back to McCreary's own model numbers. Fix the vendor field to the real supplier first, then map each item to the supplier's model number from its catalogue or price list.
+- **Made-to-order pieces usually have no GTIN per fabric at all.** A McCreary piece is a model built in the fabric the customer picks, sold through several dropship stores under each store's label; it isn't a stocked trade item in each fabric. Don't hunt for barcodes or create them: list it with **brand + MPN** (McCreary's model number) where the channel accepts that, or mark it as having no GTIN (Google Merchant `identifier_exists = no`, Amazon's GTIN exemption). Several stores selling the same McCreary model under invented names is exactly where made-up barcodes collide across channels, and where only the supplier's model number ties the listings together.
+- **Keep vendor and brand as separate, typed fields, with one canonical name per vendor.** Vendor is who supplies it (McCreary, Flos, Hawkins); brand is the name it's sold under. The same audit run found dropship vendors under more than one name: `Flos` and `flos`, `Hawkins` and `Hawkins New York` (canonical: Hawkins), `abcDNA` and `abcdna`. Each split one supplier's products across every report and feed, and in this run the Hawkins split hid that every usable GTIN came from one vendor.
+- **Most missing barcodes were on third-party brands,** whose real GTINs come from the supplier.
+- **The 39 valid GTINs were all Hawkins's,** under Hawkins's own company prefix. That is what a dropship listing should carry: the brand owner's GTIN, as the brand owner assigned it. A dropship store usually has no GS1 prefix of its own for these products, so `GS1_COMPANY_PREFIXES` should list the **suppliers'** prefixes (Hawkins's and the others'), not the store's; then a number outside all of them stands out.
