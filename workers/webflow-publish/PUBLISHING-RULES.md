@@ -221,7 +221,7 @@ Every 5 minutes the Worker asks Xano for up to 25 `pending` items and, for each 
 | A step fails half-way | Whatever was applied is recorded as owned, so a retry neither duplicates nor orphans it |
 | Xano or Shopify unavailable | Logged; nothing is marked; the next run retries |
 
-**Shopify access:** a Dev Dashboard app in your organization with `read_products` and `write_products`, authenticated with the **client credentials grant**. Tokens last 24 hours and are cached in KV until five minutes before they expire; there is no permanent Admin token (Shopify refuses those from 1 April 2027). The sync uses Admin API `2026-10`: variant barcodes are read through `barcodes` (the single `barcode` field is deprecated), and collection membership goes through sources (`collectionAddProducts` is gone).
+**Shopify access:** a Dev Dashboard app in your organization with `read_products` and `write_products`, authenticated with the **client credentials grant**. Tokens last 24 hours and are cached in KV until five minutes before they expire, so the Worker holds no permanent Admin token. (Shopify's expiring-token mandate covers public apps: migrate by 1 January 2027, and non-expiring tokens get 403 from 1 April 2027. Custom and merchant-created apps are outside it, but short-lived tokens are the safer habit anyway.) The sync uses Admin API `2026-10`: variant barcodes are read through `barcodes` (the single `barcode` field is deprecated), and collection membership goes through sources (`collectionAddProducts` is gone).
 
 ## 12. Barcode audit: what needs cleaning before Amazon, Google or UCP
 
@@ -232,6 +232,7 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 | Issue | Means | Typical cause |
 |---|---|---|
 | `missing` | No barcode | Never had one. For own-brand or custom items without a GTIN, use Google Merchant's `identifier_exists = no` and Amazon's GTIN exemption |
+| `sku_in_barcode` | The barcode is the SKU, or a number built from it (the SKU's leading 5+ digits inside it) | An ERP or WMS item number (SAP material, JDA item) loaded into the barcode field. Checked **first**, because a 7-digit SKU passes the GTIN-8 check digit about one time in ten once a zero is added, and would otherwise look like a GTIN that lost its leading zero |
 | `scientific_notation` | `1.23457E+11` | A CSV opened in a spreadsheet: the digits are gone. Re-export from the source with the column as text |
 | `not_digits` | Letters, spaces or hyphens | Typed by hand or copied from print |
 | `leading_zero_lost` | 7, 11, 12 or 13 digits that are valid once zeros are added back | Stored as a number (SAP, JDA or CSV). The suggestion shows the likely value; confirm it against the source |
@@ -242,7 +243,7 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 | `not_company_prefix` | Valid, but not under your GS1 company prefix (set `GS1_COMPANY_PREFIXES`) | Another brand's product (fine if it is), or a made-up number |
 | `duplicate` | The same GTIN on more than one product | Copy-paste in a CSV, or numbers assigned twice |
 
-**Made-up numbers can pass the check digit.** If barcodes were generated and inserted (for example into JDA through a CSV), many will look valid. The audit catches them only by range (`restricted_prefix`), pattern (`placeholder`), duplicates, and your company prefix; the last is the strongest check, so set `GS1_COMPANY_PREFIXES`. Only GS1 can confirm a GTIN is licensed (Verified by GS1). The fix is never to generate new numbers: license GTINs from GS1 for your own products, get the real ones from suppliers for theirs, and mark products that have none as such.
+**Made-up numbers can pass the check digit.** If barcodes were generated and inserted (for example into JDA through a CSV), many will look valid. The audit catches them by `sku_in_barcode` (numbers built from the item number), range (`restricted_prefix`), pattern (`placeholder`), duplicates, and your company prefix; the last is the strongest check, so set `GS1_COMPANY_PREFIXES`. Only GS1 can confirm a GTIN is licensed (Verified by GS1). The fix is never to generate new numbers: license GTINs from GS1 for your own products, get the real ones from suppliers for theirs, and mark products that have none as such.
 
 ## 10. Changing a rule
 
@@ -251,3 +252,17 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 3. Update the onboarding form's attributes or script (Gate 1), so the form doesn't accept what the Worker refuses.
 4. Run `cargo test`, and test the Xano endpoint with one passing and one failing value.
 5. Update this file.
+
+## 13. First real run: dropship-ysl, 2 December 2026
+
+Read-only audit of a store migrated from SAP, with barcodes loaded through a JDA CSV:
+
+| | Variants |
+|---|---|
+| Checked | 4,545 |
+| `missing` | 3,264 |
+| `sku_in_barcode` (the SAP/JDA item number, or a number built from it, e.g. `0015518311` from SKU `1551831_DELILAH_MOSS`, shared by three colour variants) | 1,241 |
+| `wrong_length` | 1 |
+| **Usable GTINs** | **39**, all under one GS1 company prefix (`0810056`) |
+
+Before the `sku_in_barcode` check existed, 112 of those SKUs were reported as `leading_zero_lost` with a suggested GTIN; that check now runs first. Most missing barcodes are on third-party brands, whose real GTINs come from the supplier.

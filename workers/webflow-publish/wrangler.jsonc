@@ -4,7 +4,7 @@
 //   npx wrangler secret put WEBFLOW_TOKEN             # site token with CMS:read and CMS:write
 //   npx wrangler secret put XANO_API_KEY
 //   npx wrangler secret put SHOPIFY_CLIENT_ID         # Dev Dashboard app in your organization
-//   npx wrangler secret put SHOPIFY_CLIENT_SECRET     # (client credentials: 24-hour tokens, no permanent Admin token)
+//   npx wrangler secret put SHOPIFY_CLIENT_SECRET     # (client credentials: 24-hour tokens, no permanent Admin token held)
 //   npx wrangler secret put ADMIN_TOKEN               # at least 32 characters; for POST /audit
 {
   "name": "webflow-publish",

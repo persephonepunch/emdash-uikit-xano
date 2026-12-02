@@ -13,14 +13,14 @@ use crate::gtin::Gtin14;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Issue {
-    Missing, NotDigits, ScientificNotation, WrongLength, LeadingZeroLost, BadCheckDigit,
+    Missing, SkuInBarcode, NotDigits, ScientificNotation, WrongLength, LeadingZeroLost, BadCheckDigit,
     Placeholder, RestrictedPrefix, NotCompanyPrefix, Duplicate,
 }
 
 impl Issue {
     pub fn as_str(&self) -> &'static str {
         match self {
-            Issue::Missing => "missing", Issue::NotDigits => "not_digits", Issue::ScientificNotation => "scientific_notation",
+            Issue::Missing => "missing", Issue::SkuInBarcode => "sku_in_barcode", Issue::NotDigits => "not_digits", Issue::ScientificNotation => "scientific_notation",
             Issue::WrongLength => "wrong_length", Issue::LeadingZeroLost => "leading_zero_lost", Issue::BadCheckDigit => "bad_check_digit",
             Issue::Placeholder => "placeholder", Issue::RestrictedPrefix => "restricted_prefix",
             Issue::NotCompanyPrefix => "not_company_prefix", Issue::Duplicate => "duplicate",
@@ -85,6 +85,20 @@ pub fn classify(raw: Option<&str>, company_prefixes: &[String]) -> Result<String
     Ok(g)
 }
 
+/// The SKU, or a number built from it, sitting in the barcode field: an ERP or WMS item
+/// number (SAP material, JDA item) is not a GTIN, even when it happens to pass a check digit.
+/// Matches the whole SKU, or the SKU's leading run of 5+ digits inside the barcode
+/// (e.g. SKU 1551831_DELILAH_MOSS and barcode 0015518311).
+pub fn sku_in_barcode(barcode: &str, sku: &str) -> bool {
+    let (b, s) = (barcode.trim(), sku.trim());
+    if b.is_empty() || s.is_empty() { return false; }
+    if b.eq_ignore_ascii_case(s) { return true; }
+    let base: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+    base.len() >= 5 && b.contains(&base)
+}
+
+const SKU_IN_BARCODE: &str = "This is the SKU (or a number built from it), not a GTIN: the item number from SAP or JDA was put in the barcode field. Don't pad or repair it. Clear it, then add the real GTIN from the supplier or GS1, or mark the item as having none.";
+
 #[derive(Debug, Clone)]
 pub struct VariantRow { pub product_id: String, pub variant_id: String, pub sku: String, pub title: String, pub barcodes: Vec<String> }
 
@@ -104,6 +118,10 @@ pub fn audit(rows: &[VariantRow], company_prefixes: &[String]) -> (Vec<Problem>,
         let mut passed = None;
         if r.barcodes.is_empty() { first_err = Some((String::new(), f(Issue::Missing, NO_GTIN))); }
         for b in &r.barcodes {
+            if sku_in_barcode(b, &r.sku) {
+                if first_err.is_none() { first_err = Some((b.clone(), f(Issue::SkuInBarcode, SKU_IN_BARCODE))); }
+                continue;
+            }
             match classify(Some(b), company_prefixes) {
                 Ok(g) => { passed = Some(g); break; }
                 Err(e) => if first_err.is_none() { first_err = Some((b.clone(), e)) },

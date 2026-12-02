@@ -104,3 +104,19 @@ fn collection_selection_input() {
     let i = selection_input("gid://shopify/Collection/1", "gid://shopify/CollectionConditionsSource/9", "gid://shopify/Product/10", true);
     assert_eq!(i["sourcesToUpdate"][0]["condition"]["inclusion"]["selectionsToAdd"][0]["productId"], "gid://shopify/Product/10");
 }
+
+#[test]
+fn sku_in_the_barcode_field() {
+    assert!(sku_in_barcode("1607714", "1607714"));                 // the SKU itself
+    assert!(sku_in_barcode("0015518311", "1551831_DELILAH_MOSS"));  // built from the SKU base
+    assert!(sku_in_barcode("15949135", "1594913_KENLEY_CEMENT"));
+    assert!(!sku_in_barcode("00810056000013", "1594913_KENLEY"));
+    assert!(!sku_in_barcode("012345678905", "AB-12"));              // short SKU base: not matched
+    // 1607714 padded to 01607714 passes the GTIN-8 check digit by chance: it must be reported
+    // as the SKU, not as "leading zero lost" with a suggested GTIN.
+    let row = VariantRow { product_id: "P".into(), variant_id: "V".into(), sku: "1607714".into(), title: "T".into(), barcodes: vec!["1607714".into()] };
+    let (p, by) = audit(&[row], &[]);
+    assert_eq!(p[0].issue, Issue::SkuInBarcode);
+    assert_eq!(by.get("sku_in_barcode"), Some(&1));
+    assert!(!p[0].suggestion.contains("Probably"));
+}
