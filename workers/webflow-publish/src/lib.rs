@@ -1,3 +1,4 @@
+pub mod fields;
 pub mod gtin;
 pub mod webhook;
 
@@ -30,7 +31,7 @@ mod worker_entry {
             "collection_item_published" => {
                 // Read the live item from Webflow, not the webhook body: Webflow is the source.
                 let url = format!("https://api.webflow.com/v2/collections/{}/items/{}/live",
-                                  event.payload.collection_id, event.payload.id);
+                                  event.payload.collection_id.as_str(), event.payload.id.as_str());
                 let headers = Headers::new();
                 headers.set("authorization", &format!("Bearer {}", env.secret("WEBFLOW_TOKEN")?))?;
                 let mut res = Fetch::Request(Request::new_with_init(&url,
@@ -40,17 +41,17 @@ mod worker_entry {
                     return Response::error(format!("webflow api {}", res.status_code()), 502);
                 }
                 match serde_json::from_str::<Item>(&res.text().await?) {
-                    Ok(item) => forward(&env, "published", &item.id, Some(&item), None).await,
+                    Ok(item) => forward(&env, "published", item.id.as_str(), Some(&item), None).await,
                     Err(e) => {
                         // Refused in Rust: log it in Xano (webflow_events), then tell Webflow.
                         let reason = format!("invalid item: {e}");
-                        let _ = forward(&env, "refused", &event.payload.id, None, Some(&reason)).await;
+                        let _ = forward(&env, "refused", event.payload.id.as_str(), None, Some(&reason)).await;
                         Response::error(reason, 422)
                     }
                 }
             }
             "collection_item_unpublished" | "collection_item_deleted" =>
-                forward(&env, "unpublished", &event.payload.id, None, None).await,
+                forward(&env, "unpublished", event.payload.id.as_str(), None, None).await,
             _ => Response::ok("ignored"),
         }
     }
@@ -63,7 +64,7 @@ mod worker_entry {
             "name": item.map(|i| i.field_data.name.as_str()),
             "slug": item.map(|i| i.field_data.slug.as_str()),
             "gtin": item.map(|i| i.field_data.gtin.as_str()),
-            "last_published": item.and_then(|i| i.last_published.as_deref()),
+            "last_published": item.and_then(|i| i.last_published.as_ref().map(|t| t.as_str())),
             "reason": reason,
         }).to_string();
         let headers = Headers::new();
