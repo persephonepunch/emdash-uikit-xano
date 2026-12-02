@@ -265,6 +265,8 @@ A variant passes if one of its barcodes passes. Otherwise it gets the first issu
 
 **Made-up numbers can pass the check digit.** If barcodes were generated and inserted (for example into JDA through a CSV), many will look valid. The audit catches them by `sku_in_barcode` (numbers built from the item number), range (`restricted_prefix`), pattern (`placeholder`), duplicates, and your company prefix; the last is the strongest check, so set `GS1_COMPANY_PREFIXES`. Only GS1 can confirm a GTIN is licensed (Verified by GS1). The fix is never to generate new numbers: license GTINs from GS1 for your own products, get the real ones from suppliers for theirs, and mark products that have none as such.
 
+**One vendor, several spellings.** The audit also lists vendor names that are probably one vendor: names that differ only in case, punctuation or spacing (`abcDNA` / `abcdna`), and a name whose words start a longer one (`Hawkins` / `Hawkins New York`; `Flo` doesn't start `Flos`). Each group shows every spelling with its number of products, and the most-used spelling as `suggested`. It's stored with the run in `gtin_audit_runs.vendor_names` and returned by `POST /audit`. **Nothing is renamed:** a person picks the canonical name, which may not be the most used, then changes the others in Shopify. A split vendor splits one supplier's products across every report and channel feed.
+
 ## 10. Changing a rule
 
 1. Change the Rust type (`src/fields.rs`, `src/gtin.rs`, `src/content.rs`, `src/joins.rs`, `src/form.rs`, `src/shopify.rs` or `src/audit.rs`) and its test in `tests/`.

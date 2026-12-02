@@ -6,6 +6,7 @@ pub mod form;
 pub mod gtin;
 pub mod joins;
 pub mod shopify;
+pub mod vendors;
 pub mod webhook;
 
 #[cfg(target_arch = "wasm32")]
@@ -617,6 +618,8 @@ mod worker_entry {
             .split(',').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect() };
         let (exempt_types, exempt_tags) = (list("GTIN_EXEMPT_PRODUCT_TYPES"), list("GTIN_EXEMPT_TAGS"));
         let mut rows = Vec::new();
+        // Vendor per product, to find one vendor spelled several ways
+        let mut vendor_of: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
         let mut after: Option<String> = None;
         for _ in 0..200 {
             let data = shopify(env, &token, crate::shopify::AUDIT_PAGE, json!({"after": after})).await?;
@@ -628,6 +631,7 @@ mod worker_entry {
                 let ptype = s("/product/productType").to_lowercase();
                 let tags: Vec<String> = v.pointer("/product/tags").and_then(|t| t.as_array()).map(|a| a.iter()
                     .filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect()).unwrap_or_default();
+                vendor_of.insert(s("/product/id"), s("/product/vendor").trim().to_string());
                 let exempt = exempt_types.iter().any(|p| ptype.starts_with(p.as_str())) || exempt_tags.iter().any(|x| tags.contains(x));
                 rows.push(VariantRow { exempt, product_id: s("/product/id"), variant_id: s("/id"), sku: s("/sku"), title,
                     barcodes: v.pointer("/barcodes/nodes").and_then(|n| n.as_array()).map(|a| a.iter()
@@ -640,14 +644,17 @@ mod worker_entry {
         let prefixes: Vec<String> = env.var("GS1_COMPANY_PREFIXES").map(|v| v.to_string()).unwrap_or_default()
             .split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
         let (problems, by_issue, exempt_ok) = audit(&rows, &prefixes);
+        let mut vendor_counts: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+        for v in vendor_of.values() { *vendor_counts.entry(v.clone()).or_insert(0) += 1; }
+        let vendor_names = crate::vendors::vendor_variants(&vendor_counts);
         let run_id = format!("audit-{}", Date::now().as_millis());
         let shop = var(env, "SHOPIFY_SHOP")?;
         let chunks: Vec<&[crate::audit::Problem]> = if problems.is_empty() { vec![&[]] } else { problems.chunks(500).collect() };
         for (i, chunk) in chunks.iter().enumerate() {
             xano_post(env, "gtin_audit/report", &json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(), "exempt_ok": exempt_ok,
-                "problems": chunk, "by_issue": by_issue, "first_batch": i == 0})).await?;
+                "problems": chunk, "by_issue": by_issue, "vendor_names": vendor_names, "first_batch": i == 0})).await?;
         }
-        Ok(json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(), "exempt_ok": exempt_ok, "problems": problems.len(), "by_issue": by_issue}))
+        Ok(json!({"run_id": run_id, "shop": shop, "variants_checked": rows.len(), "exempt_ok": exempt_ok, "problems": problems.len(), "by_issue": by_issue, "vendor_names": vendor_names}))
     }
 
     /// POST /audit with Authorization: Bearer <ADMIN_TOKEN>: run the barcode audit now.
