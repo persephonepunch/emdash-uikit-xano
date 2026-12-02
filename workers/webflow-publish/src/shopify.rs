@@ -99,7 +99,7 @@ pub const COLLECTION: &str = "query CollectionByHandle($h: String!, $p: ID!) { c
 pub const TAGS_ADD: &str = "mutation TagsAdd($id: ID!, $tags: [String!]!) { tagsAdd(id: $id, tags: $tags) { userErrors { field message } } }";
 pub const TAGS_REMOVE: &str = "mutation TagsRemove($id: ID!, $tags: [String!]!) { tagsRemove(id: $id, tags: $tags) { userErrors { field message } } }";
 pub const COLLECTION_UPDATE: &str = "mutation CollectionSelections($c: CollectionUpdateInput!) { collectionUpdate(collection: $c) { userErrors { field message } } }";
-pub const AUDIT_PAGE: &str = "query AuditPage($after: String) { productVariants(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id sku title product { id title productType tags } barcodes(first: 5) { nodes { value } } } } }";
+pub const AUDIT_PAGE: &str = "query AuditPage($after: String) { productVariants(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { id sku title product { id title productType tags vendor } barcodes(first: 5) { nodes { value } } } } }";
 
 /// collectionUpdate input adding or removing one product as a selection on a conditions source.
 pub fn selection_input(collection_id: &str, source_id: &str, product_id: &str, add: bool) -> serde_json::Value {
