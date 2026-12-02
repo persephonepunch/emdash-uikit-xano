@@ -3,6 +3,9 @@
 //   npx wrangler secret put WEBFLOW_WEBHOOK_SECRETS   # comma-separated: one secret per Webflow webhook
 //   npx wrangler secret put WEBFLOW_TOKEN             # site token with CMS:read and CMS:write
 //   npx wrangler secret put XANO_API_KEY
+//   npx wrangler secret put SHOPIFY_CLIENT_ID         # Dev Dashboard app in your organization
+//   npx wrangler secret put SHOPIFY_CLIENT_SECRET     # (client credentials: 24-hour tokens, no permanent Admin token)
+//   npx wrangler secret put ADMIN_TOKEN               # at least 32 characters; for POST /audit
 {
   "name": "webflow-publish",
   "main": "build/worker/shim.mjs",
@@ -18,8 +21,18 @@
     // The onboarding form's name in the Designer; other forms are ignored
     "ONBOARDING_FORM_NAME": "Onboarding",
     // Hosts images may come from, comma-separated. Check where your form uploads land first.
-    "IMAGE_HOSTS": "cdn.prod.website-files.com,uploads-ssl.webflow.com"
+    "IMAGE_HOSTS": "cdn.prod.website-files.com,uploads-ssl.webflow.com",
+    // The Shopify store the join keys are applied to (and the barcode audit reads)
+    "SHOPIFY_SHOP": "<store>.myshopify.com",
+    // Your GS1 company prefixes in GTIN-13 form, comma-separated (e.g. "0614141"). Empty skips that audit check.
+    "GS1_COMPANY_PREFIXES": ""
   },
+  // Every 5 minutes: apply pending join keys to Shopify. 06:00 UTC daily: barcode audit.
+  "triggers": { "crons": ["*/5 * * * *", "0 6 * * *"] },
   // One onboarding submission makes one draft, however often Webflow retries
-  "kv_namespaces": [{ "binding": "FORM_SEEN", "id": "<kv namespace id>" }]
+  "kv_namespaces": [
+    { "binding": "FORM_SEEN", "id": "<kv namespace id>" },
+    // Caches the Shopify access token until five minutes before it expires
+    { "binding": "SHOPIFY_CACHE", "id": "<kv namespace id>" }
+  ]
 }
