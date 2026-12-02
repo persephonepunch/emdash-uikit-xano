@@ -45,7 +45,8 @@ fn timestamp() {
 #[test]
 fn item_parses_only_when_every_field_passes() {
     let good = r#"{"id":"64f1a2b3c4d5e6f708192a3b","lastPublished":"2026-12-01T23:40:00.560Z",
-                   "fieldData":{"name":"Blue mug","slug":"blue-mug","gtin":"00012345678905"}}"#;
+                   "fieldData":{"name":"Blue mug","slug":"blue-mug","gtin":"00012345678905",
+                   "hero-image":{"fileId":"64f1a2b3c4d5e6f708192a3d","url":"https://cdn.prod.website-files.com/x/mug.jpg","alt":"Blue mug on a desk"}}}"#;
     let item: Item = serde_json::from_str(good).unwrap();
     assert_eq!(item.field_data.slug.as_str(), "blue-mug");
     assert_eq!(item.field_data.gtin.as_str(), "00012345678905");
@@ -56,6 +57,6 @@ fn item_parses_only_when_every_field_passes() {
     }
     let no_date = good.replace(r#""lastPublished":"2026-12-01T23:40:00.560Z","#, r#""lastPublished":null,"#);
     assert!(serde_json::from_str::<Item>(&no_date).is_ok()); // never published: allowed
-    let r: Result<ProductFields, _> = serde_json::from_str(r#"{"name":"a","slug":"a","gtin":"00012345678905"}"#);
+    let r: Result<ProductFields, _> = serde_json::from_str(r#"{"name":"a","slug":"a","gtin":"00012345678905","hero-image":{"url":"https://h.example/a.jpg","alt":"A"}}"#);
     assert!(r.is_ok());
 }
