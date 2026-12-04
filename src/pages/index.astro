@@ -1,14 +1,17 @@
 ---
 import { getEmDashEntry } from "emdash";
 import BlockPage from "../components/BlockPage.astro";
+import { loadXanoLists, pageCacheOptions } from "../route-cache";
 import Site from "../layouts/Site.astro";
 
 const { entry: page, cacheHint } = await getEmDashEntry("pages", "home");
 if (!page) return Astro.rewrite("/404");
 
-if (Astro.cache?.enabled) Astro.cache.set(cacheHint);
+const xano = await loadXanoLists(page.data.content);
+const cache = pageCacheOptions(cacheHint, xano, page.data.content);
+if (Astro.cache?.enabled) Astro.cache.set(cache);
 ---
 
-<Site content={{ collection: "pages", id: page.data.id, slug: page.id }}>
-	<BlockPage page={page} />
+<Site cacheable={cache !== false} content={{ collection: "pages", id: page.data.id, slug: page.id }}>
+	<BlockPage page={page} xano={xano} />
 </Site>

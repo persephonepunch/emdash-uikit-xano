@@ -15,6 +15,7 @@ It's the worked example for the [CRM Sync Design System runbook](https://files.y
 | **Brand Studio plugin** | `src/plugins/brand-studio/` | A Customize page in the EmDash admin |
 | **Xano client** | `src/xano.ts` | Calls Xano directly (`XANO_BASE_URL`) or through your own forwarding service (`XANO_PROXY_URL`). With neither, Xano blocks stay hidden |
 | **Xano service plugin** | `src/plugins/xano-service/` | An admin page showing whether the forwarding service is up |
+| **Route cache** | `src/route-cache.ts`, `astro.config.mjs` | Pages are cached at the edge (Cloudflare's Workers cache) and purged by tag when EmDash publishes: ISR without a rebuild. Pages with Xano lists are cached for 60 seconds and tagged `xano:<group/path>`; a page whose Xano data failed to load is not cached |
 | **Layout** | `src/layouts/Site.astro` | A UIkit navbar from the `primary` menu and a footer. UIkit 3.21.13 from jsDelivr, pinned, with SRI |
 | **Webflow publish Worker** (optional, Rust) | `workers/webflow-publish/` | A separate Worker for when products are written in Webflow: turns a signed onboarding-form submission into a draft, and on publish checks every field (GTIN as 14-digit text, images with alt text, allowlisted rich text, category and tag joins), builds the JSON-LD and sends the record and its Shopify join keys to Xano. See its README and PUBLISHING-RULES.md |
 
@@ -46,6 +47,8 @@ All are `vars` in `wrangler.jsonc` (or `.dev.vars` locally). Empty means off.
 - **Verify Turnstile on the server.** The form sends the token as `cf-turnstile-response`. Your forwarding service, or the Xano function behind the endpoint, must check it with [Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/). The widget alone stops nothing.
 - **Direct Xano calls are public.** With `XANO_BASE_URL`, the browser posts forms straight to Xano, so the endpoint is reachable by anyone. Give those endpoints their own input validation and rate limits in Xano, or use a forwarding service that allowlists them.
 - **List endpoints are read on the server** and rendered as text; HTML in Xano fields is escaped.
+- **A cached page goes to every visitor.** Xano lists are loaded before the page renders; if one fails, the page is served uncached and the error goes to Workers Logs, never into the HTML. Signed-in editors and `_preview` links are never cached (EmDash opts them out). Don't read cookies or `Authorization` in a page that calls `Astro.cache.set`; as a backstop, `src/middleware.ts` refuses to cache any request with an `Authorization` header or any response that sets a cookie.
+- **Links from Xano are checked.** A Xano list's link field is used only if it is `http(s)`, `mailto` or a same-site path; `javascript:` and `data:` links are dropped.
 - **`/brand.css?refresh=1`** skips the five-minute cache. It's public; put it behind Cloudflare rate limiting on a busy site.
 
 ## Deploy

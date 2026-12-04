@@ -12,14 +12,17 @@ interface Props {
 	title?: string;
 	description?: string | null;
 	content?: { collection: string; id: string; slug?: string | null };
+	/** false when the page turned the route cache off; this layout must not turn it back on. */
+	cacheable?: boolean;
 }
 
-const { title, description, content } = Astro.props;
+const { title, description, content, cacheable = true } = Astro.props;
 const [settingsResult, menuResult] = await Promise.all([
 	getSiteSettingsWithCacheHint(),
 	getMenuWithCacheHint("primary"),
 ]);
-if (Astro.cache?.enabled) {
+// Astro.cache.set(hint) after set(false) would switch caching back on.
+if (Astro.cache?.enabled && cacheable) {
 	Astro.cache.set(settingsResult.cacheHint);
 	Astro.cache.set(menuResult.cacheHint);
 }

@@ -1,6 +1,7 @@
 ---
 import type { ContentEntry } from "emdash";
 import type { Page } from "../../emdash-env";
+import type { XanoLoad } from "../route-cache";
 import Banner from "./blocks/Banner.astro";
 import Cards from "./blocks/Cards.astro";
 import CustomHtml from "./blocks/CustomHtml.astro";
@@ -20,6 +21,8 @@ import XanoList from "./blocks/XanoList.astro";
 
 interface Props {
 	page: ContentEntry<Page>;
+	/** Xano lists loaded by the page (loadXanoLists), keyed by section _key. */
+	xano: Map<string, XanoLoad>;
 }
 
 interface Section {
@@ -27,7 +30,7 @@ interface Section {
 	_key: string;
 }
 
-const { page } = Astro.props;
+const { page, xano } = Astro.props;
 const sections = (page.data.content ?? []) as Section[];
 
 // Block type -> component. Each block sits in .crm-brand, which /brand.css
@@ -88,7 +91,7 @@ const hasBlocks = sections.some((section) => BLOCKS[section._type]);
 			if (!Block || !ready(section)) return null;
 			return (
 				<div class="crm-brand">
-					<Block value={section} />
+					<Block value={section} data={xano.get(section._key)} />
 				</div>
 			);
 		})
