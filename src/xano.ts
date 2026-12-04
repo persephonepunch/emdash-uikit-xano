@@ -60,6 +60,26 @@ export function pick(record: Record<string, unknown>, path?: string | null): unk
 	return path.split(".").reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], record);
 }
 
+/**
+ * A link from a Xano record, or undefined if it isn't safe to put in href:
+ * only http(s), mailto and same-site paths ("/about", not "//host"). Anything
+ * else, such as javascript: or data:, would run or load for every visitor,
+ * and a cached page serves it to all of them.
+ */
+export function safeHref(value: unknown): string | undefined {
+	if (typeof value !== "string") return undefined;
+	const v = value.trim();
+	// Browsers drop tabs and newlines in URLs, so "/\t/evil.example" would become "//evil.example".
+	if (/[\u0000-\u001f\u007f]/.test(v)) return undefined;
+	if (/^\/(?![\/\\])/.test(v)) return v;
+	try {
+		const url = new URL(v);
+		return ["http:", "https:", "mailto:"].includes(url.protocol) ? url.href : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /** A Xano image field is an object with a url (or a path on the instance); plain URLs pass through. */
 export function imageUrl(value: unknown): string | undefined {
 	if (typeof value === "string") return /^https?:\/\//.test(value) ? value : undefined;

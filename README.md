@@ -47,7 +47,8 @@ All are `vars` in `wrangler.jsonc` (or `.dev.vars` locally). Empty means off.
 - **Verify Turnstile on the server.** The form sends the token as `cf-turnstile-response`. Your forwarding service, or the Xano function behind the endpoint, must check it with [Siteverify](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/). The widget alone stops nothing.
 - **Direct Xano calls are public.** With `XANO_BASE_URL`, the browser posts forms straight to Xano, so the endpoint is reachable by anyone. Give those endpoints their own input validation and rate limits in Xano, or use a forwarding service that allowlists them.
 - **List endpoints are read on the server** and rendered as text; HTML in Xano fields is escaped.
-- **A cached page goes to every visitor.** Xano lists are loaded before the page renders; if one fails, the page is served uncached and the error goes to Workers Logs, never into the HTML. Signed-in editors and `_preview` links are never cached (EmDash opts them out). Don't read cookies or `Authorization` in a page that calls `Astro.cache.set`.
+- **A cached page goes to every visitor.** Xano lists are loaded before the page renders; if one fails, the page is served uncached and the error goes to Workers Logs, never into the HTML. Signed-in editors and `_preview` links are never cached (EmDash opts them out). Don't read cookies or `Authorization` in a page that calls `Astro.cache.set`; as a backstop, `src/middleware.ts` refuses to cache any request with an `Authorization` header or any response that sets a cookie.
+- **Links from Xano are checked.** A Xano list's link field is used only if it is `http(s)`, `mailto` or a same-site path; `javascript:` and `data:` links are dropped.
 - **`/brand.css?refresh=1`** skips the five-minute cache. It's public; put it behind Cloudflare rate limiting on a busy site.
 
 ## Deploy

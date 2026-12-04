@@ -1,6 +1,6 @@
 ---
 import type { XanoLoad } from "../../route-cache";
-import { imageUrl, pick } from "../../xano";
+import { imageUrl, pick, safeHref } from "../../xano";
 import Section from "./Section.astro";
 
 // The records are loaded by the page before it renders (src/route-cache.ts), so a
@@ -22,7 +22,7 @@ const text = (v: unknown) => (v == null ? "" : typeof v === "object" ? "" : Stri
 					const title = text(pick(item, title_field || "title"));
 					const body = text(pick(item, text_field));
 					const image = imageUrl(pick(item, image_field));
-					const link = text(pick(item, link_field));
+					const link = safeHref(pick(item, link_field));
 					return (
 						<div>
 							<div class="uk-card uk-card-default">
